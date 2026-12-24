@@ -149,6 +149,8 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
   zoom=max(.6,min(3,z))
   fig.setAttribute('viewBox',[(700-700/zoom)/2,(475-475/zoom)/2,700/zoom,475/zoom].join(' '))
  }
+ window.zxZoom=z=>{if(!isLocked())setZoom(z)}
+ setZoom(700/fig.viewBox.baseVal.width)
  function distance(){
   const [a,b]=fingers.values()
   return max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))
