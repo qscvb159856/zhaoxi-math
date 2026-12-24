@@ -1,0 +1,151 @@
+const keys={4:'BC',6:'ABD',20:'A',22:'D',24:'A',26:'D',30:'A',32:'A',37:'A',38:'C',39:'C',40:'C',41:'A',44:'C'}
+function quiz(){
+ const ans=keys[page],multi=ans?.length>1
+ const opts=[...sheet.querySelectorAll('.opts button')]
+ grade.hidden=!opts.length
+ if(!opts.length)return
+ if(!ans)throw Error('缺少答案 '+page)
+ tag.textContent=multi?'多选题':'单选题'
+ let done=false
+ function paint(){
+ let picked='',wrong=false
+ opts.forEach((b,i)=>{
+ const c='ABCD'[i],s=b.classList.contains('on'),ok=ans.includes(c)
+ if(s){picked+=c;if(!ok)wrong=true}
+ b.setAttribute('aria-pressed',s)
+ b.disabled=done
+ b.dataset.mark=!done?'':s?ok?'✓':'×':ok?multi?'漏选':'正确':''
+ b.dataset.state=!done?'':s?ok?'yes':'no':ok?multi?'miss':'yes':''
+ })
+ check.disabled=!picked;check.textContent=done?'重做':'提交检查'
+ verdict.textContent=done?(picked===ans?'✓ 正确':wrong?'× 错选 · 正解':'△ 漏选 · 正解')+' '+ans:''
+ verdict.style.color=picked===ans?mint:wrong?red:gold
+ }
+ opts.forEach(b=>b.onclick=()=>{
+ if(done)return
+ if(!multi)opts.forEach(o=>{if(o!==b)o.classList.remove('on')})
+ b.classList.toggle('on');paint()
+ })
+ check.onclick=()=>{if(done)opts.forEach(b=>b.classList.remove('on'));done=!done;paint()}
+ paint()
+}
+const layers=window.zxInk,tone=['#ffca68','#75f4c8','#fb7185','#f1f6ff']
+let writing=false,erasing=false,color=0,stroke=null
+const visibilityButton=document.getElementById('visibilityInk')
+function showInk(show){
+ overlay.style.opacity=show?'1':'0'
+ visibilityButton.textContent=show?'隐藏笔迹':'显示笔迹'
+ visibilityButton.setAttribute('aria-pressed',String(!show))
+ if(!show)toggleInk(false)
+}
+visibilityButton.onclick=()=>showInk(overlay.style.opacity==='0')
+showInk(true)
+const ctxInk=overlay.getContext('2d')
+let onlyPen=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+try{const stored=localStorage.getItem(window.zxPrefix+'sine.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
+let diameter=36
+function selectRadius(d){
+ diameter=d;nib.style.width=nib.style.height=d+'px'
+ for(const b of sizes.children)b.setAttribute('aria-pressed',Number(b.dataset.size)===d)
+}
+for(const b of sizes.children)b.onclick=()=>selectRadius(Number(b.dataset.size))
+selectRadius(36)
+penOnly.setAttribute('aria-pressed',onlyPen)
+penOnly.onclick=()=>{
+ finishInk();onlyPen=!onlyPen;penOnly.setAttribute('aria-pressed',onlyPen)
+ try{localStorage.setItem(window.zxPrefix+'sine.penOnly',onlyPen?'1':'0')}catch{}
+}
+const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
+function buttonsInk(){
+ sizes.hidden=!erasing
+ for(const [b,active] of [[pencil,writing&&!erasing],[rub,erasing]]){
+  b.classList.toggle('on',active);b.setAttribute('aria-pressed',active)
+ }
+ pencil.textContent=writing&&!erasing?'结束手写':'画笔'
+ rub.textContent=erasing?'结束擦除':'橡皮'
+ Array.from(colors.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===color&&!erasing))
+ undoInk.disabled=!layers.get(inkKey())?.length
+}
+function toggleInk(active,erase=false){
+ finishInk();writing=active;erasing=active&&erase;nib.hidden=true
+ if(active)showInk(true)
+ overlay.style.pointerEvents=active?'auto':'none'
+ overlay.style.cursor=erasing?'none':'crosshair'
+ buttonsInk()
+}
+function repaint(){
+ const ratio=devicePixelRatio||1,w=Math.round(overlay.clientWidth*ratio),h=Math.round(overlay.clientHeight*ratio)
+ if(!w||!h)return
+ if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
+ ctxInk.clearRect(0,0,w,h)
+ for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s!==stroke)
+ buttonsInk()
+}
+// Draw only the newly sampled segment, joining at midpoints. Replay in original coordinates.
+function trace(s,from,end,c=ctxInk){
+ const p=s.p,n=p.length
+ c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
+ c.globalCompositeOperation=s.erase?'destination-out':'source-over'
+ c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:3;c.fillStyle=c.strokeStyle=s.c
+ const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
+ if(!from){c.beginPath();c.arc(...p[0],c.lineWidth/2,0,Math.PI*2);c.fill()}
+ c.beginPath();c.moveTo(...(from>1?mid(from-1):p[0]))
+ for(let i=Math.max(1,from);i<n;i++)c.quadraticCurveTo(...p[i-1],...mid(i))
+ if(end&&n>1)c.quadraticCurveTo(...p[n-1],...p[n-1])
+ c.stroke();c.restore()
+}
+function finishInk(){
+ if(stroke){trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
+ nib.hidden=true
+}
+function clearInk(){
+ finishInk()
+ const history=layers.get(inkKey())
+ if(history?.length&&!history.at(-1).clear)history.push({clear:true});window.zxSave()
+ repaint()
+}
+for(const el of [paper,overlay,slate]){
+ function sample(e,end=false){
+  if(!accepted(e)||!stroke||stroke.id!==e.pointerId||stroke.el!==el)return
+  const r=overlay.getBoundingClientRect(),s=stroke,p=s.p,start=p.length
+  const samples=e.getCoalescedEvents?.()||[]
+  for(const v of [...samples,e]){
+   const x=(v.clientX-r.left)*s.w/r.width,y=(v.clientY-r.top)*s.h/r.height
+   const last=p[p.length-1]
+   if(!last||Math.hypot(x-last[0],y-last[1])>.42)p.push([x,y])
+  }
+  if(s.erase){nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'}
+  if(p.length>start||end)trace(s,start,end)
+  if(end){window.zxSave();stroke=null;nib.hidden=true}
+ }
+ el.onpointerdown=e=>{
+  if(!accepted(e)||(freeMode&&el===paper))return
+  if(!e.isPrimary||e.button!==0||stroke)return
+  if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
+  if(!layers.has(inkKey()))layers.set(inkKey(),[])
+  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,c:tone[color]}
+  layers.get(inkKey()).push(stroke);sample(e);buttonsInk()
+ }
+ el.onpointermove=e=>{
+  if(erasing&&accepted(e)&&!stroke&&el===overlay){
+   const r=overlay.getBoundingClientRect();nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'
+  }
+  sample(e)
+ }
+ el.onpointerleave=()=>{if(!stroke)nib.hidden=true}
+ el.onpointerup=e=>sample(e,true)
+ el.onlostpointercapture=el.onpointercancel=e=>{if(stroke?.id===e.pointerId)finishInk()}
+ el.oncontextmenu=e=>e.preventDefault()
+}
+
+tone.forEach((t,i)=>{
+ const b=document.createElement('button')
+ b.style.setProperty('--tone',t);b.title=['琥珀金','薄荷青','珊瑚红','柔雪白'][i]
+ b.setAttribute('aria-label',b.title)
+ b.onclick=()=>{color=i;toggleInk(true)}
+ colors.append(b)
+})
+pencil.onclick=()=>toggleInk(!writing||erasing)
+rub.onclick=()=>toggleInk(!erasing,true)
+undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();repaint()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleInk(false)})

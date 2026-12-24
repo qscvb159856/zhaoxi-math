@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08101a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="朝曦AI数学课堂">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="icon" href="./icon-192.png">
+<title>朝曦AI数学课堂</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;color:var(--foreground,#edf5ff);font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif}
+.wrap{display:grid;gap:16px}
+
+/* Mockup shell scoped with fixed scientific lab palette */
+.lab-shell{
+  background:
+    linear-gradient(rgba(141,188,234,0.065) 1px,transparent 1px) center/28px 28px,
+    linear-gradient(90deg,rgba(141,188,234,0.065) 1px,transparent 1px) center/28px 28px,
+    radial-gradient(70% 60% at 15% 0%,rgba(255,202,104,0.14),transparent 58%),
+    radial-gradient(65% 55% at 85% 10%,rgba(117,244,200,0.12),transparent 62%),
+    linear-gradient(180deg,#0b1624 0%,#08101a 100%);
+  border:1px solid #29435b;
+  border-radius:var(--radius,14px);
+  padding:20px;
+  color:#edf5ff;
+  overflow:hidden;
+}
+
+.section-tag{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:12px;letter-spacing:.08em;color:#75f4c8;
+  background:rgba(117,244,200,0.09);border:1px solid rgba(117,244,200,0.28);
+  padding:4px 10px;border-radius:999px;margin-bottom:14px;
+}
+
+/* Brand & Logo Showcase */
+.brand-grid{
+  display:grid;grid-template-columns:1.6fr 1fr;gap:16px;align-items:stretch;
+}
+@media(max-width:720px){.brand-grid{grid-template-columns:1fr}}
+
+.brand-card{
+  background:rgba(14,27,42,0.82);
+  border:1px solid #2b455e;border-radius:14px;padding:18px 20px;
+  display:flex;align-items:center;gap:18px;
+}
+.logo-mark{
+  width:72px;height:72px;flex-shrink:0;border-radius:18px;
+  background:radial-gradient(circle at 50% 68%,rgba(255,202,104,0.28),rgba(11,22,36,0.95) 66%);
+  border:1px solid rgba(255,202,104,0.45);
+  box-shadow:0 8px 24px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.12);
+  display:grid;place-items:center;
+}
+.brand-title{font-size:24px;font-weight:700;letter-spacing:.03em;color:#f4f9ff;line-height:1.25}
+.brand-title span{color:#75f4c8}
+.motto-row{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.motto-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:3px 10px;border-radius:6px;
+  background:linear-gradient(90deg,rgba(255,202,104,0.16),rgba(255,202,104,0.06));
+  border:1px solid rgba(255,202,104,0.52);
+  color:#ffca68;font-size:13px;font-weight:600;letter-spacing:.14em;
+}
+.motto-sub{font-size:12px;color:#93aec6}
+
+.icon-card{
+  background:rgba(14,27,42,0.82);
+  border:1px solid #2b455e;border-radius:14px;padding:16px;
+  display:flex;align-items:center;justify-content:center;gap:18px;
+}
+.ipad-icon-wrap{text-align:center}
+.ipad-icon{
+  width:76px;height:76px;border-radius:18px;margin:0 auto 6px;
+  background:
+    radial-gradient(80% 70% at 50% 82%,rgba(255,196,94,0.34),transparent 65%),
+    linear-gradient(155deg,#132c44 0%,#081320 100%);
+  border:1px solid rgba(117,244,200,0.42);
+  box-shadow:0 10px 24px rgba(0,0,0,0.45);
+  display:grid;place-items:center;
+}
+.ipad-label{font-size:11px;color:#cfe2f3;letter-spacing:.02em}
+.palette-col{display:grid;gap:7px;font-size:12px;color:#b8cfe3}
+.swatch-row{display:flex;align-items:center;gap:7px}
+.sw{width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,0.2)}
+
+/* PWA App Shell Mockup */
+.pwa-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:12px;
+  background:rgba(13,25,39,0.92);border:1px solid #2c465f;margin-bottom:14px;
+}
+.pwa-left{display:flex;align-items:center;gap:10px}
+.pwa-mini-logo{
+  width:36px;height:36px;border-radius:10px;
+  background:radial-gradient(circle at 50% 72%,rgba(255,202,104,0.28),#0a1726 70%);
+  border:1px solid rgba(255,202,104,0.45);display:grid;place-items:center;
+}
+.pwa-name{font-size:16px;font-weight:700;color:#f2f8ff}
+.pwa-motto{font-size:11px;color:#ffca68;letter-spacing:.12em}
+.pwa-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.pill{
+  font-size:12px;padding:6px 11px;border-radius:999px;cursor:pointer;
+  border:1px solid #35546e;background:#112335;color:#d6e7f7;transition:.15s;
+}
+.pill:hover{border-color:#75f4c8;color:#75f4c8}
+.pill.status-on{border-color:rgba(117,244,200,0.5);background:rgba(20,62,59,0.75);color:#75f4c8}
+.pill.status-off{border-color:rgba(255,202,104,0.55);background:rgba(66,48,20,0.75);color:#ffca68}
+.pill.primary{background:#75f4c8;color:#05221d;border-color:#75f4c8;font-weight:700}
+
+.filter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{
+  font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid #2b445b;
+  background:#0d1c2b;color:#a9c2d8;cursor:pointer;
+}
+.tab.active{background:#143c3b;color:#75f4c8;border-color:#53bb9e;font-weight:600}
+.cache-info{font-size:12px;color:#9bb6cd}
+.cache-info strong{color:#75f4c8}
+
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:680px){.cards{grid-template-columns:1fr}}
+
+.card{
+  background:rgba(15,28,43,0.9);border:1px solid #2b465f;border-radius:13px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  transition:border-color .15s,transform .15s;
+}
+.card:hover{border-color:#56a89a;transform:translateY(-1px)}
+.card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cat{font-size:11px;padding:2px 8px;border-radius:999px;background:#132a3e;color:#8ad8ff;border:1px solid #2e5573}
+.pages{font-size:11px;color:#93aec6}
+.state-ok{font-size:11px;color:#75f4c8;background:rgba(20,62,59,0.75);border:1px solid rgba(117,244,200,0.4);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.state-dl{font-size:11px;color:#ffca68;background:rgba(66,48,20,0.65);border:1px solid rgba(255,202,104,0.4);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.card-title{font-size:16px;font-weight:700;color:#f3f9ff;margin:0}
+.card-desc{font-size:12px;color:#9eb7ce;line-height:1.5;margin:0}
+.card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid rgba(63,94,122,0.35)}
+.size-txt{font-size:11px;color:#84a2bc}
+.btn-open{
+  font-size:12px;font-weight:600;padding:6px 13px;border-radius:8px;border:1px solid #53bb9e;
+  background:#143d3b;color:#75f4c8;cursor:pointer;
+}
+.btn-dl{
+  font-size:12px;font-weight:600;padding:6px 13px;border-radius:8px;border:1px solid rgba(255,202,104,0.5);
+  background:rgba(56,43,19,0.7);color:#ffca68;cursor:pointer;
+}
+.footer-note{
+  margin-top:14px;padding:10px 14px;border-radius:10px;
+  background:rgba(10,20,32,0.75);border:1px dashed #2e4a63;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  font-size:12px;color:#96b2ca;
+}
+.footer-note b{color:#ffca68;letter-spacing:.08em}
+
+html{background:#08101a;touch-action:manipulation}
+body.lab-shell{min-height:100vh;min-height:100dvh;border:0;border-radius:0;overflow:auto;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+[hidden]{display:none!important}
+#home{max-width:1280px;margin:auto}
+h1.brand-title{margin:0 0 6px;font-size:23px}
+button,input{font:inherit;accent-color:#75f4c8}
+button,label,.pill{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible{outline:2px solid #ffca68}
+.pill,.tab,.btn-open,.btn-dl{font-size:14px;min-height:38px}
+.cat,.pages,.size-txt,.state-ok,.state-dl,.footer-note{font-size:13px}
+.card-title{font-size:20px}
+.card-desc,.cache-info{font-size:14px}
+.card{padding:18px;gap:12px;min-width:0}
+.card-foot{padding-top:12px;flex-wrap:wrap}
+.card-meta label{display:grid;place-items:center;cursor:pointer}
+input[type=checkbox]{height:18px;width:18px;margin:2px 4px 2px 0;cursor:pointer}
+#search{background:#0d1c2b;color:#edf5ff;border:1px solid #35546e;border-radius:9px;padding:8px}
+#message:not(:empty){margin-bottom:14px;color:#ffca68;font-size:14px}
+#message button,#loading button{margin-left:10px}
+progress{width:100%;height:6px;accent-color:#75f4c8}
+.size-txt{margin-right:auto}
+.remove{background:none;color:#aac1d5;border:0;font-size:13px;padding:8px;cursor:pointer}
+#viewer{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column;background:#08101a}
+#viewer header{display:flex;align-items:center;gap:14px;font-size:13px;color:#9eb7ce;padding:3px 10px}
+#viewer .pill{min-height:32px;padding:3px 12px}
+iframe{width:100%;border:0;flex:1;min-height:0}
+#loading:not(:empty){position:absolute;inset:40px 0 0;display:grid;place-content:center;text-align:center;gap:16px;background:#08101a;z-index:1}
+#warning{color:#ffca68}
+@media(min-width:1250px){body.lab-shell{padding-top:4vh}.card{padding:24px;gap:18px}.cards{gap:18px}.pwa-bar,.filter-row{margin-bottom:20px}.card-desc{font-size:16px}}
+@media(max-width:760px){.cards{grid-template-columns:1fr}.pwa-bar{padding:12px}.pill,.tab{font-size:13px;padding:5px 9px}.card{padding:14px}.pwa-actions{gap:5px}.logo-mark{width:58px;height:58px}.card-title{font-size:18px}.card-meta{gap:4px}.pages,.state-ok,.state-dl,.cat{font-size:11px}}
+@media(max-width:480px){body.lab-shell{padding-left:10px;padding-right:10px}.card-top{flex-wrap:wrap}.pwa-bar{justify-content:center}.pwa-actions{justify-content:center}.brand-title{font-size:21px}.card-foot{gap:4px}}
+
+</style></head>
+<body class="lab-shell">
+<main id="home">
+<header class="pwa-bar">
+<div class="pwa-left"><div class="logo-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="54" height="54" fill="none">
+            <!-- Dawn sunrise arc -->
+            <path d="M10 44 A22 22 0 0 1 54 44" stroke="#ffca68" stroke-width="2.2" stroke-linecap="round" opacity="0.9"/>
+            <line x1="7" y1="44" x2="57" y2="44" stroke="#ffca68" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.7"/>
+            <circle cx="32" cy="40" r="6" fill="#ffca68" opacity="0.28"/>
+            <circle cx="32" cy="40" r="3" fill="#ffca68"/>
+            <!-- Rising 3D geometric prism / pyramid wireframe -->
+            <polygon points="32,10 50,36 32,52 14,36" fill="rgba(117,244,200,0.12)" stroke="#75f4c8" stroke-width="2" stroke-linejoin="round"/>
+            <line x1="32" y1="10" x2="32" y2="52" stroke="#75f4c8" stroke-width="1.6"/>
+            <line x1="14" y1="36" x2="50" y2="36" stroke="#75f4c8" stroke-width="1.4" stroke-dasharray="3 2.5" opacity="0.8"/>
+            <!-- Sun rays -->
+            <line x1="32" y1="4" x2="32" y2="7" stroke="#ffca68" stroke-width="2" stroke-linecap="round"/>
+            <line x1="16" y1="13" x2="19" y2="16" stroke="#ffca68" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="48" y1="13" x2="45" y2="16" stroke="#ffca68" stroke-width="1.8" stroke-linecap="round"/>
+          </svg></div>
+<div><h1 class="brand-title">朝曦<span>AI</span>数学课堂</h1><div class="motto-badge">只争朝夕，不负韶华</div></div></div>
+<div class="pwa-actions">
+<span id="net" class="pill">连接中</span>
+<button class="pill primary" id="all" disabled>↓ 一键离线全部</button>
+<button class="pill" id="check" disabled>检查更新</button>
+</div></header>
+<div class="filter-row"><nav class="tabs" id="tabs"></nav><div class="cache-info" id="stats"></div></div>
+<div class="filter-row" id="tools" hidden>
+<input id="search" type="search" placeholder="搜索课件" aria-label="搜索课件" hidden>
+<button id="selected" class="pill primary" hidden></button></div>
+<div id="message" role="status">正在准备课程目录…</div>
+<div id="cards" class="cards"></div>
+<footer class="footer-note"><span>在 iPad 上用 Safari 打开，轻点「分享」→「添加到主屏幕」，再从主屏幕进入并下载课件。</span><b>只争朝夕，不负韶华</b></footer>
+</main>
+<section id="viewer" hidden>
+<header><button class="pill" id="back">‹ 返回首页</button><span id="lessonTitle"></span><span id="warning" role="alert"></span></header>
+<div id="loading" role="status"></div>
+</section>
+<script>'use strict'
+const $=id=>document.getElementById(id)
+function node(tag,cls,text){
+ const el=document.createElement(tag)
+ el.className=cls
+ if(text!=null)el.textContent=text
+ return el
+}
+function button(text,cls,click){
+ const el=node('button',cls,text)
+ el.onclick=click
+ return el
+}
+function say(text,action,callback,target=$('message')){
+ target.replaceChildren(text)
+ if(action)target.append(button(action,'pill',callback))
+}
+const size=n=>n>=1e6?(n/1e6).toFixed(2)+' MB':Math.ceil(n/1000)+' KB'
+let courses=[],sizes={},reg,state,category='',busy=false,current,loadTimer,frame
+const chosen=new Set()
+const latest=c=>state.valid[c.id]===c.version
+function bytes(list,exclude=[]){
+ const keys=new Set(list.flatMap(c=>Object.values(c.files)))
+ for(const k of exclude)keys.delete(k)
+ return [...keys].reduce((n,k)=>n+sizes[k],0)
+}
+function rpc(op,id,progress){
+ return new Promise((resolve,reject)=>{
+  const ch=new MessageChannel()
+  let timer
+  function arm(){
+   clearTimeout(timer)
+   timer=setTimeout(()=>{ch.port1.close();reject(Error('离线服务响应超时'))},70000)
+  }
+  arm()
+  ch.port1.onmessage=({data})=>{
+   if(data.progress){arm();progress?.(data);return}
+   clearTimeout(timer);ch.port1.close()
+   if(data.error)reject(Error(data.error))
+   else resolve(data.result)
+  }
+  navigator.serviceWorker.controller.postMessage({op,id},[ch.port2])
+ })
+}
+function selection(){
+ const list=courses.filter(c=>chosen.has(c.id))
+ $('tools').hidden=!list.length&&courses.length<10
+ $('selected').hidden=!list.length
+ $('selected').textContent='下载所选 '+list.length+' 套 · 新增 '+size(bytes(list,state.stored))
+ $('selected').disabled=busy
+}
+function card(c){
+ const id=c.id,ready=state.valid[id],updated=latest(c),broken=!ready&&state.installed.includes(id)
+ const el=node('article','card'),top=node('div','card-top'),meta=node('div','card-meta'),foot=node('div','card-foot')
+ el.id='card-'+id
+ if(!updated){
+  const box=node('input','')
+  box.type='checkbox';box.checked=chosen.has(id);box.disabled=busy
+  box.setAttribute('aria-label','选择'+c.title)
+  box.onchange=()=>{box.checked?chosen.add(id):chosen.delete(id);selection()}
+  const label=node('label','')
+  label.append(box);meta.append(label)
+ }
+ meta.append(node('span','cat',c.cat),node('span','pages',c.meta))
+ const badge=node('span',updated?'state-ok':'state-dl',updated?'✓ 已离线就绪':ready?'有新版':broken?'需修复':'↓ 待下载')
+ top.append(meta,badge)
+ const bar=node('progress','');bar.hidden=true
+ el.append(top,node('h2','card-title',c.title),node('p','card-desc',c.desc),bar,foot)
+ foot.append(node('span','size-txt',size(bytes([c]))))
+ if(ready||broken)foot.append(button('移除','remove',()=>remove(c)))
+ if(!updated)foot.append(button(ready?'更新':broken?'修复':'下载离线版','btn-dl',()=>download([c])))
+ if(ready)foot.append(button('立即上课 →','btn-open',()=>openLesson(c)))
+ for(const b of foot.querySelectorAll('button'))b.disabled=busy
+ return el
+}
+function render(){
+ $('stats').replaceChildren('已离线 ',node('strong','',Object.keys(state.valid).length+' / '+courses.length),' 套 · 课件 '+size(state.bytes)+' / '+size(bytes(courses)))
+ $('tabs').replaceChildren(...['',...new Set(courses.map(c=>c.cat))].map(cat=>{
+  const n=courses.filter(c=>!cat||cat===c.cat).length
+  return button((cat||'全部课件')+' ('+n+')','tab'+(category===cat?' active':''),()=>{category=cat;render()})
+ }))
+ $('search').hidden=courses.length<10
+ const list=courses.filter(c=>(!category||category===c.cat)&&(c.title+c.cat+c.desc).includes($('search').value.trim()))
+ $('cards').replaceChildren(...list.map(card))
+ if(!list.length)$('cards').textContent='没有匹配的课件'
+ $('all').disabled=$('check').disabled=busy
+ $('all').textContent=courses.every(latest)?'✓ 全部校验':'↓ 一键离线全部'
+ selection()
+}
+async function remove(c){
+ if(busy||!confirm('移除《'+c.title+'》的离线文件？笔迹和其他课件将保留。'))return
+ busy=true;render()
+ try{state=await rpc('remove',c.id);say('已移除《'+c.title+'》的离线文件。')}
+ catch(e){say(e.message,'重试',()=>remove(c))}
+ finally{busy=false;render()}
+}
+async function download(list){
+ if(busy||!list.length)return
+ busy=true;render()
+ let i=0
+ try{
+  const need=bytes(list,state.stored)
+  const storage=await navigator.storage?.estimate?.().catch(()=>null)
+  if(storage&&storage.quota-storage.usage<need)throw Error('设备空间可能不足，请先释放空间')
+  for(const c of list){
+   const label='正在校验 '+(i+1)+' / '+list.length+' · '+c.title
+   say(label)
+   state=await rpc('save',c.id,({progress,total})=>{
+    const el=$('card-'+c.id),bar=el?.querySelector('progress')
+    say(label+' · '+size(progress)+' / '+size(total))
+    if(bar){
+     bar.hidden=false;bar.max=total;bar.value=progress
+     el.querySelector('.card-top > span').textContent=Math.floor(progress*100/total)+'%'
+    }
+   })
+   chosen.delete(c.id);i++
+   if(i<list.length&&list.length<=12)render()
+  }
+  say('已校验 '+i+' 套课件，可断网上课。')
+  navigator.storage?.persist?.().catch(()=>{})
+ }catch(e){
+  say((list[i]?.title||'')+' · '+e.message+'，请检查网络和设备空间。','重试',()=>download(list.slice(i)))
+ }finally{busy=false;render()}
+}
+function failLesson(){
+ clearTimeout(loadTimer)
+ say('加载失败，请检查网络后校验课件。','校验并修复',()=>{
+  const c=current
+  closeLesson()
+  download([c])
+ },$('loading'))
+}
+function closeLesson(){
+ clearTimeout(loadTimer)
+ frame?.contentWindow?.zxFlush?.()
+ frame?.remove();frame=null;current=null
+ $('viewer').hidden=true;$('home').hidden=false
+}
+function openLesson(c){
+ if(frame)closeLesson()
+ current=c
+ $('home').hidden=true;$('viewer').hidden=false
+ $('warning').textContent=''
+ $('lessonTitle').textContent=c.title
+ $('loading').textContent='正在打开课件…'
+ frame=node('iframe','')
+ frame.title=c.title;frame.allowFullscreen=true
+ frame.src='./lesson/'+c.id+'/'+state.valid[c.id]+'/index.html'
+ $('viewer').append(frame)
+ loadTimer=setTimeout(failLesson,16000)
+}
+addEventListener('message',e=>{
+ if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.id!==current.id)return
+ if(e.data.type==='ready'){
+  clearTimeout(loadTimer);$('loading').textContent='';frame.focus()
+ }else if(e.data.type==='error')failLesson()
+ else if(e.data.type==='storage')$('warning').textContent='笔迹存储不可用，请导出讲义'
+})
+$('back').onclick=closeLesson
+$('selected').onclick=()=>download(courses.filter(c=>chosen.has(c.id)))
+$('all').onclick=()=>download(courses)
+$('search').oninput=render
+function network(online=navigator.onLine){
+ $('net').textContent=online?'● 已联网':'● 已断网'
+ $('net').className='pill '+(online?'status-on':'status-off')
+}
+async function ping(){
+ if(!navigator.onLine)return network(false)
+ try{
+  const r=await fetch('./sw.js',{method:'HEAD',cache:'no-store'})
+  network(r.ok&&navigator.onLine)
+ }catch{network(false)}
+}
+addEventListener('online',ping);addEventListener('offline',()=>network(false))
+function pending(){
+ say('发现新版，刷新后可逐课更新。','刷新目录',()=>{
+  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true})
+  if(reg.waiting)reg.waiting.postMessage({op:'activate'})
+  else location.reload()
+ })
+}
+async function check(){
+ if(busy)return
+ busy=true;render();say('正在检查更新…')
+ try{
+  await reg.update()
+  const sw=reg.installing
+  if(sw)await new Promise((resolve,reject)=>sw.addEventListener('statechange',()=>{
+   if(sw.state==='installed'||sw.state==='activated')resolve()
+   if(sw.state==='redundant')reject(Error('新版校验失败'))
+  }))
+  if(reg.waiting)return pending()
+  const changed=courses.filter(c=>state.valid[c.id]&&!latest(c))
+  if(changed.length)say(changed.length+' 套课件有新版。','更新已下载',()=>download(changed))
+  else say('当前目录和已下载课件均为最新版本。')
+ }catch{say('检查失败，已保留现有版本，请联网重试。','重试',check)}
+ finally{busy=false;render();ping()}
+}
+$('check').onclick=check
+async function start(){
+ network()
+ if(!isSecureContext||!navigator.serviceWorker)throw Error('请用 HTTPS 或 localhost 打开，并允许网站存储')
+ const sw=navigator.serviceWorker
+ reg=await sw.register('./sw.js',{scope:'./',updateViaCache:'none'})
+ if(sw.controller?.scriptURL!==new URL('./sw.js',location.href).href){
+  await sw.ready
+  if(sw.controller?.scriptURL!==new URL('./sw.js',location.href).href)await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}))
+ }
+ const [cat,s]=await Promise.all([fetch('./catalog.json').then(r=>r.json()),rpc('status')])
+ courses=cat.courses;sizes=cat.sizes;state=s
+ render();say('');ping()
+ document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||busy||current)return
+  ping()
+  try{
+   const next=await rpc('status')
+   if(!busy&&!current){state=next;render()}
+  }catch{say('离线服务不可用。','重新加载',()=>location.reload())}
+ })
+ if(reg.waiting)pending()
+ else if(courses.some(c=>state.valid[c.id]&&!latest(c)))say('已有新版课件，可单独更新。')
+ reg.addEventListener('updatefound',()=>{
+  const w=reg.installing
+  w?.addEventListener('statechange',()=>{if(w.state==='installed'&&!busy&&!current)pending()})
+ })
+}
+Promise.race([start(),new Promise((_,reject)=>setTimeout(()=>reject(Error('初始化超时，请检查网络')),20000))])
+ .catch(e=>say('加载失败 · '+e.message,'重新加载',()=>location.reload()))
+</script>
+</body></html>

@@ -1,0 +1,60 @@
+[hidden]{display:none!important}
+#stage{background:radial-gradient(ellipse at 50% 45%,#17384e,#081421 76%)}
+#stage .vlabel .katex{font-size:1.12em}
+#main .hud-tele-head{display:flex;gap:6px;font-variant-numeric:tabular-nums}
+#main #hud-telemetry{max-width:calc(100% - 266px);padding:9px 12px}
+#main #hud-tele-grid{display:none}
+#main #hud-tele-title{font-size:13px;color:#bcfbe9}
+#motionName{color:#bad6e8;white-space:nowrap}
+.switches{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}
+.switches button,#reference{color:#96f7da;background:#103331;border:1px solid #396860;border-radius:10px;padding:9px 14px;font-size:.93em;cursor:pointer}
+.switches button:hover,#reference:hover{background:#22544d}
+#reference{width:100%;margin:12px 0}
+#main:not([data-mode=guide]) #reference{display:none}
+#content .prop .katex,#content .sstext .katex,#content .q-stem .katex{font-size:1.07em}
+#content .prop > span,#content .sstext,#content .q-stem{overflow-wrap:anywhere}
+#content .qgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(106px,1fr));gap:8px}
+#content .qgrid img{width:100%;height:auto;max-height:none;object-fit:contain}
+#content .exblock{display:none}
+#content .q-meta{flex-wrap:wrap}
+#content .opt-text{line-height:1.65}
+#content .opt-list .opt-btn{min-width:0}
+#main .anim-bar{gap:8px;max-width:95%}
+#main .anim-bar input{width:clamp(60px,10vw,144px);min-width:40px}
+#main .stagehint{display:none}
+#content .sliders .slider input{min-width:30px}
+#main .rot-ctrl.view-frozen{display:none!important}
+@media(max-width:1190px){.brandtxt p,.brand-icon{display:none}.topbar{gap:6px;padding-inline:8px}.brand{min-width:0}.ctab{padding-inline:10px}.topactions{gap:5px}.tbtn{padding-inline:9px}}
+@media(max-width:1080px){.brandtxt h1{font-size:14px}.topbar .ctab{padding-inline:8px}.topbar .tbtn{padding-inline:7px}.topbar .chaptertabs{gap:4px}}
+@container(max-width:450px){#main #hud-telemetry{top:94px;max-width:158px}#main #anim-bar{padding:5px;gap:4px;right:6px}#motionName{display:none}}
+
+.exlevel:empty{display:none}
+#content .defbox p{text-wrap:pretty}
+#content .defbox p,#content .prop > span,#content .steps-card .sstext{line-height:1.7}
+#main .paperCopy .switches,#main .paperCopy #reference{display:none}
+#main .steps-card[hidden],.q-actions[hidden]{display:none!important}
+#main #hud-telemetry{max-width:calc(100% - 255px)}
+#main #hud-tele-title{line-height:1.5}
+#content .q-stem .katex,#content .prop .katex{white-space:nowrap}
+#content .opt-list.compact-grid{gap:9px}
+#main .paperCopy .qgrid{display:flex;gap:8px}
+#main .paperCopy .qgrid figure{width:30%}
+#main .paperCopy .qgrid img{width:100%;height:auto}
+
+#main[data-mode=black] #stagewrap>:not(#slate) *{visibility:hidden!important;pointer-events:none!important}
+#main[data-mode=black] :is(#hud-topright,#anim-bar,#rot-ctrl,#rot-mob-pill){display:none!important}
+
+.switches.lab{gap:6px;margin:12px 0}
+#content .lab button{font:inherit;font-size:14px;font-weight:600;padding:9px 12px;min-height:36px}
+#content .lab button[aria-pressed=true]{background:#75f4c8;color:#061a1b;border-color:#8cffdc}
+#content .lab button[aria-pressed=true].negative{background:#ff9da9;color:#2b0a13;border-color:#ff9da9}
+#cutFields,#labInfo{width:100%;box-sizing:border-box}
+#cutFields{display:grid;gap:4px;padding:6px 0}
+#cutFields label{display:grid;grid-template-columns:5em minmax(30px,1fr) 3.5em;align-items:center;gap:10px;font-size:15px;color:#d5e9f5}
+#cutFields input{min-width:0;width:100%;height:28px;accent-color:#75f4c8;touch-action:none}
+#cutFields output{text-align:right;color:#ffca68;font-variant-numeric:tabular-nums}
+#labInfo{font-size:15px;color:#95f9d5;border-left:3px solid #75f4c8;background:#12302f;padding:8px 12px;line-height:1.5;border-radius:5px}
+#labInfo.opposite{color:#ffbdc7;background:#331c29;border-color:#fb7185}
+#main #hud-telemetry.oblique #hud-tele-title{color:#ff9da9}
+#main[data-mode=note] .lab{margin:6px 0}
+#main #content .lab input{margin:0}

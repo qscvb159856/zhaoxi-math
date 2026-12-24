@@ -1,0 +1,6 @@
+{
+ "name":"朝曦AI数学课堂","short_name":"朝曦AI数学课堂","lang":"zh-CN",
+ "id":"./","scope":"./","start_url":"./","display":"standalone",
+ "theme_color":"#08101a","background_color":"#08101a",
+ "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]
+}

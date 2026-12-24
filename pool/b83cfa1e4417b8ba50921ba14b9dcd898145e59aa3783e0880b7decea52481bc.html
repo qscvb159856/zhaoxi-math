@@ -1,0 +1,266 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f18;color:#edf4f2;font:16px "Microsoft YaHei";--g:#75f4c8;--y:#ffca68;--size:clamp(18px,min(1.52vw,2.75vh),32px);height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer,nav,.row{display:flex;align-items:center;gap:9px}header,footer{padding:12px 2vw;background:#0d1722;justify-content:space-between}
+strong{font-size:1.28em}b{color:var(--g)}small{color:#abbdcc;font-size:.92em}
+button{cursor:pointer;background:#152537;color:#deebf5;font:inherit;border:1px solid #344b61;border-radius:9px;padding:9px 15px;transition:.16s}button:hover,.active{background:#143934;border-color:#509e90;color:var(--g)}button:disabled{opacity:.4;cursor:default}
+#next{background:var(--g);color:#09231d;font-weight:bold;min-width:126px}
+main{display:grid;grid-template-columns:44% 1fr;padding:1.15vw;gap:1vw;min-height:0}
+section{border:1px solid #2b4054;border-radius:16px;overflow:auto;background:#101b28;min-width:0}
+article{padding:1.5vw;font-size:var(--size);line-height:1.78}
+#source{color:var(--g);font-size:.85em;margin-bottom:1em}
+#opts{display:grid;grid-template-columns:41% 59%;gap:.52em 0;margin-top:.8em}
+#opts.full{grid-template-columns:100%}
+.win{background:#153d39;color:var(--g)}.lose{color:#ff96a3;background:#412532}
+m{font:1.12em "Cambria Math","Times New Roman";white-space:nowrap}i{font-family:"Times New Roman"}f{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.83em;line-height:1.13;margin:0 .1em}f span+span{border-top:1px solid}
+#board{border-top:1px solid #30465c;margin-top:1em;padding-top:.8em}h3{font-size:1em;margin:0 0 .4em;color:var(--y)}
+#board div{margin:.28em 0}#board div:last-child{color:var(--g)}
+#stage{display:grid;grid-template-rows:auto minmax(220px,1fr) auto auto;background:radial-gradient(ellipse at 50% 45%,#152b40,transparent 70%),radial-gradient(#23364b 1px,transparent 1px) 0 0/25px 25px,#0c1623}
+#top{justify-content:space-between;padding:14px 20px;font-size:var(--size)}#count{color:var(--y)}
+svg{width:100%;height:100%;touch-action:none;user-select:none}
+svg text{font:italic 24px "Times New Roman";paint-order:stroke;stroke:#102032;stroke-width:5;stroke-linejoin:round}
+#live{text-align:center;color:var(--y);padding:8px;font-size:var(--size)}
+#control{background:#122131;padding:12px 18px}
+input{accent-color:var(--g);flex:1;min-width:60px;height:28px;cursor:pointer}#presets{justify-content:center;flex-wrap:wrap;margin-top:8px}#presets button{padding:6px 13px}
+#progress{flex:1;max-width:420px}#progress button{flex:1;padding:4px 0;border:0;background:#32465c}#progress .done{background:var(--g)}
+.big{--size:clamp(22px,1.79vw,38px);font-size:18px}.big article{line-height:1.46;padding:1vw}.big #board{margin-top:.55em;padding-top:.5em}.big #source{margin-bottom:.6em}.big #opts{margin-top:.4em}.big svg text{font-size:26px}
+.show{animation:appear .32s ease-out}@keyframes appear{from{opacity:.15;transform:translateY(5px)}}
+@media(max-width:1150px),(max-height:740px){button{padding:7px 10px}header,footer{padding:8px 12px}body{font-size:14px}article{line-height:1.6}#top{padding:10px 14px}}
+@media(max-width:900px),(max-height:520px){body{height:auto}header,footer{flex-wrap:wrap}main{grid-template-columns:100%;gap:12px;padding:10px}article{padding:16px}#stage{min-height:480px}footer{position:sticky;bottom:0}#progress,footer small{display:none}nav{order:3;width:100%;justify-content:center}button{padding:7px}strong{font-size:16px}#opts{grid-template-columns:100%}.row{gap:5px}}
+.track{display:block;width:100%;height:auto;max-height:14vh;margin-top:.4em}
+.track text,.big .track text{font:600 23px "Microsoft YaHei";text-anchor:middle;stroke:none;fill:#edf4f2}
+#presets button{display:flex;align-items:center;justify-content:center;height:2.8em;min-width:3.5em;padding:0 .72em}
+#value{flex:0 0 6.6em;height:2.45em;display:flex;align-items:center}
+#value m{font-variant-numeric:tabular-nums;font-family:Consolas,monospace}
+#live{min-height:2.75em;display:flex;align-items:center;justify-content:center}
+
+.big .track text{font-size:25px}
+#board.dual{margin-top:.45em;padding-top:.35em}
+.dual .track{margin:0;max-height:11.5vh}#board.dual div{margin:.12em 0}
+.dual h3{margin-bottom:.2em}
+article:has(.dual){line-height:1.35;padding:1vw}
+article:has(.dual) #source{margin-bottom:.3em}
+article:has(.dual) #opts{margin-top:.35em;gap:.25em}
+h3 small{float:right;color:#ffca68;font-weight:400}
+
+.dual button{display:block;width:100%;text-align:left;background:transparent;padding:0 .24em;line-height:1.32;border-color:transparent;opacity:.58;transition:none}
+.dual button[aria-pressed=true]{opacity:1;background:#152637;border-color:#547089}
+.dual button:hover{border-color:#ffca68}
+#mode button{border-radius:2em;padding:.3em .58em;font-size:.83em}
+#mode button+button{margin-left:.32em}
+#mode button[aria-pressed=true]{background:#16433e;color:var(--g);border-color:var(--g)}
+#top:has(button){padding:8px 12px}
+#top:has(button) #count{font-size:.85em}
+#value{flex-basis:7.6em}
+</style>
+<header><strong><b>△</b> 三角形多解问题</strong><nav><button>01　唯一解</button><button>02　逐项判断</button><button>03　两解条件</button></nav><div class=row><button id=zoom>投影大字</button><button id=screen>全屏</button></div></header>
+<main><section><article><div id=source></div><div id=stem></div><div id=opts></div><div id=board></div></article></section>
+<section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section></main>
+<footer><div class=row><button id=reset>↺ 重置本题</button><small>← → 逐步演示</small></div><div id=progress class=row></div><div class=row><small id=step></small><button id=prev>上一步</button><button id=next>下一步 →</button></div></footer>
+<script>
+const $=id=>document.getElementById(id),r=Math.sqrt(3),t=Math.SQRT2,u=4*r/3;
+const math=s=>s.replace(/@(.*?)@/g,(_,v)=>'<m>'+v.replace(/[ABCHabcxyπ]/g,l=>'<i>'+l+'</i>').replace(/\{(.*?)\/(?!i>)(.*?)\}/g,'<f><span>$1</span><span>$2</span></f>')+'</m>');
+const items=[
+['2022 晋城一中高一年级 3 月月考 T6','已知 @△ ABC@ 的内角 @A, B, C@ 的对边分别为 @a, b, c@，若 @B = {π/3}, a = 2, b = x > 0@，若 @△ ABC@ 只有一解，则实数 @x@ 的取值范围为（　）',['@x ≥ 2@','@x = √3@','@√3 < x < 2@','@x ≥ 2@ 或 @x = √3@'],[
+['读题 · 确定已知量','固定 @BC = 2@ 和 @∠B = 60°@。','若先求角 @A@，它能取哪些值？'],
+['限制角的范围','@A + C = π − {π/3} = {2π/3}@，且 @A, C > 0@。','只保留 @0 < A < {2π/3}@ 的正弦曲线，两个端点都不取。'],
+['正弦定理 · 数交点','@{2/sin A} = {x/sin B}@，所以 @sin A = {√3/x}@。','拖动水平线，每个有效交点对应一个角 @A@。'],
+['观察峰值','当 @x = √3@ 时，水平线经过最高点。','此时只有 @A = {π/2}@。再增大 @x@ 会怎样？'],
+['检查右端点','当 @x = 2@ 时，@sin A = {√3/2}@。','@A = {2π/3}@ 会使 @C = 0@，故只取 @A = {π/3}@。'],
+['换个视角 · 圆与射线','以 @C@ 为圆心、@x@ 为半径作圆，找射线 @BA@ 上的点 @A@，排除 @B@。','垂距 @CH = 2 sin 60° = √3@。'],
+['检查退化情形','@x = 2@ 时圆经过 @B@。若 @A@ 与 @B@ 重合，@AB = 0@，不能构成三角形。','圆与开射线只有一个有效交点。'],
+['数轴法 · 两点三段','相切或半径不小于 @BC@ 时恰有一解。','唯一解选 D　@x ≥ 2@ 或 @x = √3@。']]],
+['2022 山西省高一年级 3 月联考 T12AB','在 @△ ABC@ 中，内角 @A, B, C@ 所对的边分别为 @a, b, c@，且 @c = √2@，则下列选项正确的是（　）',['若 @B = {π/4}, 1 < b < √2@，则 @△ ABC@ 有两解','若 @B ∈ ({π/2}, π), b > √2@，则 @△ ABC@ 无解'],[
+['读题 · 固定边','@AB = c = √2@。给定角 @B@ 后，点 @C@ 在哪条射线上？'],
+['A 项 · 作垂线','作射线 @BC@，从 @A@ 作垂线，垂足为 @H@。','@AH = √2 sin {π/4} = 1@。'],
+['A 项 · 改变半径','以 @A@ 为圆心、@b@ 为半径作圆。','比较 @b@ 与 @AH, AB@，观察两个交点的位置。'],
+['A 项 · 判断','@AH < b < AB@，圆与射线在 @H@ 两侧各有一个交点。','A 正确，有两解。'],
+['B 项 · 改为钝角','以 @B = 120°@ 为例，垂足 @H@ 落在射线 @BC@ 的反向延长线上。','对任意钝角 @B@，点 @C@ 从 @B@ 沿射线前进，@HC@ 增大，@AC@ 也随之增大。'],
+['B 项 · 检查交点','@b > AB = √2@，所以 @B@ 在圆内。','射线从圆内出发，只会穿出圆周一次。'],
+['数轴法 · 双轨对比']]],
+['2020 山西实中高一年级 3 月月考 T13','在 @△ ABC@ 中，@a = x, b = 2, B = 60°@，若该三角形有两解，则 @x@ 的取值范围为____',[],[
+['读题 · 交换变量','现在 @AC = 2@ 固定，@BC = x@ 可变。','改变 @x@，圆心和半径各怎样变化？'],
+['移动圆心','以 @C@ 为圆心，固定半径 @2@ 作圆。','拖动 @C@，观察圆与开射线 @BA@ 的交点。'],
+['两解需要什么？','要有两个交点，半径须大于垂距 @CH@，又小于 @CB@。','@x sin 60° < 2 < x@。'],
+['检验左端','@x = 2@ 时圆过 @B@，舍去退化的交点。','只剩一解，左端不取。'],
+['检验右端','@x = {4√3/3}@ 时，@CH = 2@，圆与射线相切。','只有一解，右端也不取。'],
+['数轴法 · 两解开区间','邻边 @a = x@，须满足 @x sin 60° < 2 < x@。','两解范围　@2 < x < {4√3/3}@。']]]];
+let q=0,k=0,x,drag,move,html;
+const G='#75f4c8',Y='#ffca68',S='#61bfff',W='#edf4f2',D='#91aabe';
+function line(a,b,c,d,color=D,dash='',width=2){html+='<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+color+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'"/>'}
+function label(a,b,v,color=W,anchor='middle'){html+='<text x="'+a+'" y="'+b+'" fill="'+color+'" text-anchor="'+anchor+'">'+v+'</text>'}
+function dot(a,b,color=G,size=6,open=false){html+='<circle cx="'+a+'" cy="'+b+'" r="'+size+'" fill="'+(open?'#102032':color)+'" stroke="'+color+'" stroke-width="2"/>'}
+function path(d,color,fill='none',w=3){html+='<path d="'+d+'" fill="'+fill+'" stroke="'+color+'" stroke-width="'+w+'"/>'}
+function handle(a,b){dot(a,b,Y,12,true);dot(a,b,Y,5)}
+const exact=v=>v===r?'√3':v===t?'√2':v===u?'{4√3/3}':+v.toFixed(3);
+
+
+let useB=true;
+function selectTrack(b){
+ useB=b;
+ for(const id of ['card','pill'])for(const key of ['A','B'])
+ $(id+key).setAttribute('aria-pressed',String((key==='B')===b));
+ draw();
+}
+function positionLine(){
+ const obt=q===1&&useB, axis=$(obt?'axisB':'axis');
+ const [lo,hi]=[[r,2],[1,t],[2,u]][q];
+ const stops=obt?[[0,18],[hi,350]]:[[0,18],[lo,162],[hi,350]];
+ stops.push([+$('slider').max,497]);
+ const i=stops.findIndex(([v])=>x<=v);
+ const [a,l]=stops[i-1], [b,h]=stops[i];
+ const px=x===b?h:l+(h-l)*(x-a)/(b-a);
+ let marker=$('currentLine');
+ if(!marker){
+ marker=document.createElementNS('http://www.w3.org/2000/svg','line');
+ const y=q===2?78:45;
+ for(const [key,val] of Object.entries({id:'currentLine',stroke:Y,'stroke-width':3,'vector-effect':'non-scaling-stroke',y1:y-11,y2:y+11}))
+ marker.setAttribute(key,val);
+ }
+ if(marker.parentNode!==axis)axis.append(marker);
+ marker.setAttribute('x1',px);
+ marker.setAttribute('x2',px);
+}
+function numberLine(obtuse=false){
+ const y=q===2?78:45, sites=obtuse?[166,350,438]:[86,162,256,350,438];
+ const counts=obtuse?'001':q===2?'11210':'01211', colors=[D,G,'#fb7185'];
+ const txt=(a,b,v,c=W)=>'<text x="'+a+'" y="'+b+'" style="fill:'+c+'">'+v+'</text>';
+ let content='<path d="M18 '+y+'H512m-12 -8 12 8 -12 8" stroke="#b9cbda" stroke-width="2" fill="none"/>'+
+ '<circle cx="18" cy="'+y+'" r="6" fill="#101b28" stroke="#b9cbda" stroke-width="2"/>'+txt(18,y-18,0)+txt(526,y-10,q===1?'b':'x');
+ sites.forEach((a,i)=>{
+ const color=colors[counts[i]];
+ if(i%2){
+ content+='<circle cx="'+a+'" cy="'+y+'" r="7" stroke="'+color+'" stroke-width="3" fill="'+(obtuse?'#101b28':color)+'"/>';
+ if(q===2&&i===3)content+=txt(a,28,'4√3')+'<path d="M323 34h54" stroke="white" stroke-width="2"/>'+txt(a,60,'3');
+ else content+=txt(a,y-18,a===350?(q?'√2':'2'):['√3','1','2'][q]);
+ }else{
+ const start=i?sites[i-1]+10:28, stop=i===sites.length-1?497:sites[i+1]-10;
+ content+='<path d="M'+start+' '+y+'H'+stop+'" stroke="'+color+'" stroke-width="'+(counts[i]===(q?'2':'1')?8:4)+'"/>';
+ }
+ content+=txt(a,y+39,counts[i]+'解',color);
+ });
+ $(obtuse?'axisB':'axis').innerHTML=content;
+}
+function track(id='axis'){
+ return '<svg class="track" id="'+id+'" viewBox="0 0 540 '+(q===2?132:100)+'" role="img" aria-label="'+(id==='axisB'?'钝角 b 轴 0、0、1 解':q===2?'x 轴 1、1、2、1、0 解':(q?'锐角 b':'x')+' 轴 0、1、2、1、1 解')+'"></svg>';
+}
+function exclude(a,b,up=false){
+const d=up?-1:1,c='#fb7185';
+html+='<g class="excluded">';
+line(a+7,b+7*d,a+39,b+39*d,c,'',2.5);
+line(a+38,b+38*d,a+56,b+56*d,c,'',5);
+line(a+38,b+56*d,a+56,b+38*d,c,'',5);
+html+='</g>';
+}
+function draw(){
+html='';move=null;
+const second=q===1,last=q===2,obt=second&&(k===6?useB:k>=4),sine=!q&&k>=1&&k<=4,show=second?[2,3,5,6].includes(k):last?k>0:k>=2;
+const lo=last?2:second?1:r,hi=last?u:second?t:2,name=second?'b':'x';
+if(obt&&k===5){
+const notes=$('board').querySelectorAll('div');
+const lines=x===t?['@b = √2@，圆过 @B@。','@C@ 与 @B@ 重合时三角形退化，舍去该点。']:x<t?['@b < √2@，@B@ 在圆外。','沿射线前进，@AC@ 始终大于 @b@。']:items[1][3][5].slice(1);
+notes.forEach((el,i)=>el.innerHTML=math(lines[i]));
+}
+const n=obt?+(x>t):last?(x>u?0:x>2&&x<u?2:1):x<lo?0:x>lo&&x<hi?2:1;
+if($('axis'))positionLine();
+if(!(second&&k===6))$('mode').innerHTML=sine?math('函数图像 · @y = sin A@'):second?(obt?'B 项 · B = 120°':'A 项 · B = 45°'):last?'变边长 · BC = x':'定边长 · BC = 2';
+$('count').textContent=show?'有效交点　'+n+' 个':'';
+$('control').hidden=!show;
+$('live').innerHTML=math(!show?(sine?'空心点表示端点不取':second?'固定 @AB = √2@，沿射线寻找 @C@':'在射线 @BA@ 上寻找 @A@'):sine?'@y = {√3/x} ≈ '+(r/x).toFixed(3)+'@　'+(x===2?'右端点不取':'拖动金色水平线'): (x===(last?2:hi)?'舍去端点 B':x===(last?hi:lo)&&!obt?'相切于 H':obt?(x>t?'B 在圆内':'B 在圆外'):'拖动金色圆点')+'　'+(n?n+' 解':'无解'));
+$('value').innerHTML=math('@'+name+(typeof exact(x)==='number'&&exact(x)!==x?' ≈ ':' = ')+exact(x)+'@');$('slider').value=x;
+[...$('presets').children].forEach(b=>b.classList.toggle('active',+b.dataset.x===x));
+if(sine){
+const X=a=>76+a*168,Yf=y=>379-y*247;
+line(40,379,664,379);line(76,416,76,23);path('M66 36L76 22L86 36M650 370L665 379L650 388',D);
+label(656,414,'A');label(48,36,'y');label(55,410,'0');
+for(let [a,v] of [[Math.PI/3,'π/3'],[Math.PI/2,'π/2'],[2*Math.PI/3,'2π/3'],[Math.PI,'π']]){line(X(a),379,X(a),Yf(Math.sin(a)),D,'5 6');label(X(a),413,v)}
+for(let [y,v] of [[1,'1'],[r/2,'√3/2']]){line(76,Yf(y),X(2*Math.PI/3),Yf(y),D,'4 6');label(63,Yf(y)+(y===1?0:13),v,D,'end')}
+for(let [a,b,col] of [[0,120,G],[120,180,'#52677a']])path(Array.from({length:b-a+1},(_,j)=>{let z=(j+a)*Math.PI/180;return (j?'L':'M')+X(z)+' '+Yf(Math.sin(z))}).join(''),col,'none',4);
+label(567,240,'y = sin A',G);
+if(show){let h=Yf(r/x);line(76,h,630,h,Y,'',3);handle(610,h);move=(a,b)=>r/Math.max(.1,(379-b)/247);
+if(n){let z=Math.asin(r/x);dot(X(z),h,Y);if(n===2)dot(X(Math.PI-z),h,Y)}}
+dot(76,379,G,6,true);dot(X(2*Math.PI/3),Yf(r/2),G,6,true);if(show&&x===2)exclude(X(2*Math.PI/3),Yf(r/2),true);
+}else{
+let near=null,len=last?x:second?t:2,rad=last?2:x,ang=(second?(obt?120:45):60)*Math.PI/180,
+scale=!k?125:last?90:second?108:95,bx=obt?410:232,by=!k?320:last?395:second?340:400,
+cx=bx+len*Math.cos(ang)*scale,cy=by-len*Math.sin(ang)*scale,
+P=second?'A':'C',Q=second?'C':'A',h=by-cy;
+if(show){
+dot(cx,cy,S,rad*scale,true);
+let delta=Math.sqrt(Math.max(0,(rad*scale)**2-h*h));
+for(let sign of [-1,1]){
+let a=cx+sign*delta,col=sign===1?G:Y;
+if(!n||sign===-1&&n!==2)continue;
+path('M'+bx+' '+by+'L'+cx+' '+cy+'L'+a+' '+by+'Z','none',col+'19');
+line(cx,cy,a,by,col,'',3);dot(a,by,col);if(a-bx<20)near=[col,Q+(n===2?'₁':'')];
+label(Math.max(bx+18,a+(n===2?sign*8:0)),by+34,Q+(n===2?sign<0?'₁':'₂':''),col)}
+if(!last){handle(cx+rad*scale,cy);move=(a,b)=>Math.hypot(a-cx,b-cy)/scale}
+else move=(a,b)=>((a-bx)*Math.cos(ang)+(by-b)*Math.sin(ang))/scale;
+label(cx+rad*scale+26,cy+7,second?'b':last?'2':'x',Y)
+}
+line(bx,by,645,by,W);path('M631 '+(by-8)+'l14 8 -14 8',W);
+if(k){if(obt)line(cx-58,by,bx,by,D,'7 6');line(cx,cy,cx,by,D,'6 5');path('M'+(cx-13)+' '+by+'v-13h13',D,'none',2);label(obt?cx-30:cx,obt?by-13:by+65,'H',D)}
+line(bx,by,cx,cy,S,'',4);
+path('M'+(bx+37)+' '+by+' A37 37 0 0 0 '+(bx+37*Math.cos(ang))+' '+(by-37*Math.sin(ang)),S);
+if(obt)line(bx+38,by-16,bx+126,by-43,S,'4 5');label(bx+(obt?164:64),by-(obt?42:15),second?obt?'120°':'45°':'60°',S);
+label(obt?cx-22:(bx+cx)/2-19,(by+cy)/2-4,second?'c = √2':last?'a = x':'a = 2',S,'end');
+dot(bx,by,W,6,true);label(obt?bx-37:bx-21,obt?by-13:by+30,'B');label(cx-14,cy-18,P);if(last&&show)handle(cx,cy);else dot(cx,cy,S);
+if(near){
+html+='<g aria-label="端点附近放大示意"><rect x="6" y="6" width="148" height="105" rx="12" fill="#0c1623" stroke="#425b72"/>';
+label(80,33,'局部放大',D);line(36,58,140,58,W);dot(36,58,W,6,true);dot(112,58,near[0]);label(36,94,'B');label(112,94,near[1],near[0]);html+='</g>'}
+if(show&&x===(last?2:hi))exclude(bx,by);if(!show)label(622,by+32,Q);
+}
+$('fig').innerHTML=html;
+}
+function change(v){
+ const s=$('slider');
+ x=Math.min(+s.max,Math.max(+s.min,v));
+ draw();
+}
+function go(i,j=0){
+const carry=i===1&&j===6&&q===1&&k===5?x:null;
+q=i;k=j;useB=true;
+$('mode').innerHTML=q===1&&k===6?
+ '<button id="pillA" aria-pressed="false" onclick="selectTrack(false)">A 项 45° 锐角</button><button id="pillB" aria-pressed="true" onclick="selectTrack(true)">B 项 120° 钝角</button>':'';
+let [src,stem,opts,steps]=items[q],end=k===steps.length-1;
+document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===q));
+$('source').textContent='【'+src+'】';$('stem').innerHTML=math(stem);
+$('opts').className=q===1?'full':'';
+$('opts').innerHTML=opts.map((o,i)=>'<div class="'+(q===1?(i===0&&k>=3?'win':i===1&&end?'lose':''):end&&i===3?'win':'')+'">'+ 'ABCD'[i]+'. '+math(o)+'</div>').join('');
+
+$('board').className=end&&q===1?'dual':'';
+$('board').innerHTML='<h3>'+steps[k][0]+(end?'<small>金线为当前值</small>':'')+'</h3>'+
+(end&&q===1?
+ '<button id="cardA" aria-pressed="false" onclick="selectTrack(false)" style="color:#75f4c8">'+math('A 正确 · @B = {π/4}@，@1 < b < √2@ 有两解') +track()+'</button>'+
+ '<button id="cardB" aria-pressed="true" onclick="selectTrack(true)" style="color:#fb7185">'+math('B 错误 · 钝角 @b = √2@ 0 解，@b > √2@ 唯一解')+track('axisB')+'</button>':
+ steps[k].slice(1).map((s,i)=>(end&&i?track():'')+'<div>'+math(s)+'</div>').join(''));
+$('board').parentNode.parentNode.scrollTop=0;
+$('step').textContent=(k+1)+' / '+steps.length;
+$('progress').innerHTML=steps.map((a,i)=>'<button title="'+a[0]+'" class="'+(i<=k?'done':'')+'" onclick="go('+q+','+i+')"></button>').join('');
+$('prev').disabled=k===0;$('next').textContent=end?(q===2?'完成 · 回首页':'下一题 →'):'下一步 →';
+let obt=q===1&&k>=4;
+let vals=q===2?[1.8,2,2.15,u,2.6]:q===1?end?[.85,1,1.2,t,1.8]:obt?[1.25,t,1.8]:[.85,1,1.2,t,1.6]:[1.5,r,1.85,2,2.3];
+$('slider').min=vals[0];$('slider').max=vals.at(-1);
+$('presets').innerHTML=vals.map(v=>'<button data-x="'+v+'" onclick="change('+v+')">'+math('@'+exact(v)+'@')+'</button>').join('');
+if(end){numberLine();if(q===1)numberLine(true)}
+change(carry??[[2,2,1.85,r,2,1.85,2,r],[1.2,1.2,1.2,1.2,1.8,1.8,1.8],[2.15,2.15,2.15,2,u,2.15]][q][k]);
+for(let id of ['board','fig']){let a=$(id);a.classList.remove('show');a.getBoundingClientRect();a.classList.add('show')}
+}
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>go(i));
+$('prev').onclick=()=>go(q,k-1);$('reset').onclick=()=>go(q);
+$('next').onclick=()=>k+1===items[q][3].length?go((q+1)%3):go(q,k+1);
+// Edge serializes range values to fewer significant digits than JS doubles.
+const probe=$('slider').cloneNode();
+probe.min=0;probe.max=3;
+const canonical=new Map([r,t,u].map(v=>{probe.value=v;return [probe.value,v]}));
+$('slider').oninput=e=>change(canonical.get(e.target.value)??e.target.valueAsNumber);
+$('zoom').onclick=()=> $('zoom').classList.toggle('active',document.body.classList.toggle('big'));
+$('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.onfullscreenchange=()=>$('screen').textContent=document.fullscreenElement?'退出全屏':'全屏';
+document.onkeydown=e=>{if(e.target===$('slider'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};
+const svg=$('fig');
+svg.onpointerdown=e=>{if(!move)return;drag=e.pointerId;svg.setPointerCapture(drag)};
+svg.onlostpointercapture=()=>drag=null;
+svg.onpointermove=e=>{if(move&&drag===e.pointerId){let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());change(move(p.x,p.y))}};
+go(0)
+</script></html>
