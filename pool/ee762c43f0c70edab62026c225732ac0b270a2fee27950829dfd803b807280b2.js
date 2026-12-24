@@ -27,12 +27,13 @@ window.zxTools=function({main,key,only,ink}){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){enabled=false;sync(false,false);expand(false)}})
  sync(false,false)
  const editable='input,textarea,select,[contenteditable]:not([contenteditable=false])'
- const roots='#content,#sheet,#board,article,#quizbox'
+ const roots='#content,#sheet,#board,article,#quizbox,#read,#cue,#live,#hud-telemetry'
  const atom='.prop,.katex,m'
  const ignored='svg:not(.katex svg),script,style,#lens,.sliders,.solstepbar,.steps-head,.q-actions,.q-feedback'
  const data=window.zxInk
  const storageKey=k=>'highlight:'+k
- const marks=()=>data.get(storageKey(key()))||[]
+ const marks=()=>window.atlas?.marks()||[]
+ window.zxRestore=restore
  // Index only semantic content. Never split a formula or a property button.
  function units(){
   const out=[],counts=new Map()
@@ -78,9 +79,7 @@ window.zxTools=function({main,key,only,ink}){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',restore,{once:true})
  else restore()
  function save(list){
-  if(list.length)data.set(storageKey(key()),list)
-  else data.delete(storageKey(key()))
-  window.zxSave();restore()
+  window.atlas.setMarks(list);restore()
  }
  function hit(r,e){
   return [...r.getClientRects()].some(a=>e.clientX>=a.left-1&&e.clientX<=a.right+1&&e.clientY>=a.top-2&&e.clientY<=a.bottom+2)
@@ -151,7 +150,7 @@ window.zxTools=function({main,key,only,ink}){
   }
   for(const root of main.querySelectorAll(roots))root.normalize()
   for(const {n,text,i} of units())for(const {start,end} of offsets.get(n)||[]){
-   if(!list.some(a=>a.text===text&&a.i===i&&a.start<end&&a.end>start))add.push({text,i,start,end,group})
+   if(!list.some(a=>a.text===text&&a.i===i&&a.start<end&&a.end>start))add.push({text,i,start,end,group,fixed:!n.parentElement.closest('#board,.sollist,.steps,.steps-card,#read,#cue,#live,#hud-telemetry,#quizbox')})
   }
   save(list.concat(add))
  }

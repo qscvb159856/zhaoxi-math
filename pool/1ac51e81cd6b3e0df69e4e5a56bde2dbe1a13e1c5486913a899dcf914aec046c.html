@@ -1,4 +1,4 @@
-<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080f18;color:#edf4f2;font:16px "Microsoft YaHei";--g:#75f4c8;--y:#ffca68;--size:clamp(18px,min(1.52vw,2.75vh),32px);height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
 header,footer,nav,.row{display:flex;align-items:center;gap:9px}header,footer{padding:12px 2vw;background:#0d1722;justify-content:space-between}
@@ -97,7 +97,7 @@ const exact=v=>v===r?'√3':v===t?'√2':v===u?'{4√3/3}':+v.toFixed(3);
 
 let useB=true;
 function selectTrack(b){
- useB=b;
+ const fixed=x;useB=b;window.atlas?.sync();x=fixed;
  for(const id of ['card','pill'])for(const key of ['A','B'])
  $(id+key).setAttribute('aria-pressed',String((key==='B')===b));
  draw();
@@ -152,7 +152,7 @@ line(a+38,b+38*d,a+56,b+56*d,c,'',5);
 line(a+38,b+56*d,a+56,b+38*d,c,'',5);
 html+='</g>';
 }
-function draw(){
+function draw(){window.zxFilter?.attach(q===1?[2,3,5,6].includes(k):q===2?k>0:k>=5,draw);
 html='';move=null;
 const second=q===1,last=q===2,obt=second&&(k===6?useB:k>=4),sine=!q&&k>=1&&k<=4,show=second?[2,3,5,6].includes(k):last?k>0:k>=2;
 const lo=last?2:second?1:r,hi=last?u:second?t:2,name=second?'b':'x';
@@ -189,7 +189,17 @@ if(show){
 dot(cx,cy,S,rad*scale,true);
 let delta=Math.sqrt(Math.max(0,(rad*scale)**2-h*h));
 for(let sign of [-1,1]){
-let a=cx+sign*delta,col=sign===1?G:Y;
+let a=cx+sign*delta,col=G;
+if((rad*scale)**2>=h*h-1e-6&&!(sign===-1&&delta<.00001)){
+ const phase=window.zxFilter.phase
+ if(sign===-1)line(8,by,bx,by,phase?D:W,phase?'7 5':'')
+ if(phase===0||a<=bx+.00001){
+  line(cx,cy,a,by,phase?D:Y,'6 5')
+  dot(a,by,phase?D:Y)
+  if(phase===2&&a<bx-.00001){line(a-7,by-7,a+7,by+7,'#ff9079','',4);line(a-7,by+7,a+7,by-7,'#ff9079','',4)}
+  continue
+ }
+}
 if(!n||sign===-1&&n!==2)continue;
 path('M'+bx+' '+by+'L'+cx+' '+cy+'L'+a+' '+by+'Z','none',col+'19');
 line(cx,cy,a,by,col,'',3);dot(a,by,col);if(a-bx<20)near=[col,Q+(n===2?'₁':'')];
@@ -208,8 +218,9 @@ dot(bx,by,W,6,true);label(obt?bx-37:bx-21,obt?by-13:by+30,'B');label(cx-14,cy-18
 if(near){
 html+='<g aria-label="端点附近放大示意"><rect x="6" y="6" width="148" height="105" rx="12" fill="#0c1623" stroke="#425b72"/>';
 label(80,33,'局部放大',D);line(36,58,140,58,W);dot(36,58,W,6,true);dot(112,58,near[0]);label(36,94,'B');label(112,94,near[1],near[0]);html+='</g>'}
-if(show&&x===(last?2:hi))exclude(bx,by);if(!show)label(622,by+32,Q);
+if(show&&window.zxFilter.phase===2&&x===(last?2:hi))exclude(bx,by);if(!show)label(622,by+32,Q);
 }
+if(show&&!sine&&window.zxFilter.phase<2){$('count').textContent='';$('live').textContent=window.zxFilter.phase?'只看正向射线，起点不取':'观察整条直线与圆的交点'}
 $('fig').innerHTML=html;
 }
 function change(v){
@@ -217,7 +228,7 @@ function change(v){
  x=Math.min(+s.max,Math.max(+s.min,v));
  draw();
 }
-function go(i,j=0){
+function go(i,j=0){window.zxFilter.reset();
 const carry=i===1&&j===6&&q===1&&k===5?x:null;
 window.zxLeave?.();q=i;k=j;useB=true;
 window.zxEnter?.();$('mode').innerHTML=q===1&&k===6?
@@ -243,7 +254,7 @@ let vals=q===2?[1.8,2,2.15,u,2.6]:q===1?end?[.85,1,1.2,t,1.8]:obt?[1.25,t,1.8]:[
 $('slider').min=vals[0];$('slider').max=vals.at(-1);
 $('presets').innerHTML=vals.map(v=>'<button data-x="'+v+'" onclick="change('+v+')">'+math('@'+exact(v)+'@')+'</button>').join('');
 if(end){numberLine();if(q===1)numberLine(true)}
-change(carry??[[2,2,1.85,r,2,1.85,2,r],[1.2,1.2,1.2,1.2,1.8,1.8,1.8],[2.15,2.15,2.15,2,u,2.15]][q][k]);
+change(i===1&&j===6?1.2:carry??[[2,2,1.85,r,2,1.85,2,r],[1.2,1.2,1.2,1.2,1.8,1.8,1.8],[2.15,2.15,2.15,2,u,2.15]][q][k]);window.atlas?.sync();
 for(let id of ['board','fig']){let a=$(id);a.classList.remove('show');a.getBoundingClientRect();a.classList.add('show')}
 }
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>go(i));

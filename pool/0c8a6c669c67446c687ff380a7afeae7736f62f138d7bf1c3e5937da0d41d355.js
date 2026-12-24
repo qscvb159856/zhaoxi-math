@@ -1,6 +1,7 @@
 (()=>{
  const main=$('main'),overlay=$('overlay'),nib=$('nib'),pencil=$('pencil'),rub=$('rub'),penOnly=$('penOnly'),sizes=$('sizes'),colors=$('colors'),undoInk=$('undoInk')
- const freeMode=false,inkKey=()=>q+'-'+k
+ let freeMode=false
+ const inkKey=()=>q+'-'+k
  const {min,max}=Math,mint='#75f4c8',white='#edf6ff'
  const layers=window.zxInk,tone=['#ffca68','#75f4c8','#fb7185','#f1f6ff']
 let writing=false,erasing=false,color=0,stroke=null
@@ -29,6 +30,10 @@ penOnly.onclick=()=>{
  try{localStorage.setItem(window.zxPrefix+'tri.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
+const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s,c)=>trace(s,0,true,c),
+ describe(){return {page:q,number:q+1,branch:q===1?(k===6?useB:k>=4)?'B · 120°':'A · 45°':!q&&k>=1&&k<=4?'函数法':'几何法',mode:main.dataset.mode||'guide',legacy:inkKey(),tri:true}},
+ readView(){return {x,zoom,k}},
+ applyView(v){setZoom(v.zoom);if(k===v.k)change(v.x)}})
 let fluorescent=false
 const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
 function buttonsInk(){
@@ -40,7 +45,7 @@ function buttonsInk(){
  pencil.textContent=writing&&!erasing&&!fluorescent?'画笔':'画笔'
  rub.textContent=erasing?'橡皮':'橡皮'
  Array.from(colors.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===color&&!erasing))
- undoInk.disabled=!layers.get(inkKey())?.length
+ undoInk.disabled=!atlas.canUndo()
 }
 function toggleInk(active,erase=false,marker=false){
  fluorescent=active&&marker
@@ -55,13 +60,14 @@ function repaint(){
  if(!w||!h)return
  if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
  ctxInk.clearRect(0,0,w,h)
- for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s.marker||s!==stroke)
+ atlas.render();if(stroke?.p.length)trace(stroke,0,true)
  buttonsInk()
 }
 // Draw only the newly sampled segment, joining at midpoints. Replay in original coordinates.
 function trace(s,from,end,c=ctxInk){
  const p=s.p,n=p.length
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
+ if(s.clip){const [x,y,w,h]=s.clip;c.beginPath();c.rect(x*s.w,y*s.h,w*s.w,h*s.h);c.clip()}
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
  c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
@@ -73,15 +79,10 @@ function trace(s,from,end,c=ctxInk){
  c.stroke();c.restore()
 }
 function finishInk(){
- if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
+ if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);const done=stroke;stroke=null;atlas.commit(done)}
  nib.hidden=true
 }
-function clearInk(){
- finishInk()
- const history=layers.get(inkKey())
- if(history?.length&&!history.at(-1).clear)history.push({clear:true});window.zxSave()
- repaint()
-}
+function clearInk(){document.getElementById("wipe").onclick()}
 for(const el of [overlay]){
  function sample(e,end=false){
   if(!accepted(e)||!stroke||stroke.id!==e.pointerId||stroke.el!==el)return
@@ -94,15 +95,15 @@ for(const el of [overlay]){
   }
   if(s.erase){nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'}
   if(s.marker)repaint();else if(p.length>start||end)trace(s,start,end)
-  if(end){window.zxSave();stroke=null;nib.hidden=true}
+  if(end){const done=stroke;stroke=null;atlas.commit(done);nib.hidden=true}
  }
  el.onpointerdown=e=>{
   if(!accepted(e)||(freeMode&&el===paper))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  if(!layers.has(inkKey()))layers.set(inkKey(),[])
+  atlas.sync()
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
-  layers.get(inkKey()).push(stroke);sample(e);buttonsInk()
+  sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
   if(erasing&&accepted(e)&&!stroke&&el===overlay){
@@ -127,6 +128,20 @@ pencil.onclick=()=>toggleInk(!writing||erasing||fluorescent)
 rub.onclick=()=>toggleInk(!erasing,true)
 undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();repaint()}
 
+ const modes=document.createElement('select'),lock=document.createElement('button')
+ modes.id='triModes';modes.setAttribute('aria-label','板书模式')
+ modes.innerHTML='<option value="guide">内置板书</option><option value="note">自由批注</option><option value="black">自由黑板</option>'
+ lock.id='viewLock';lock.textContent='锁定视角';lock.setAttribute('aria-pressed','false')
+ const locked=new Set(),isLocked=()=>locked.has(q)
+ const syncLock=()=>{lock.textContent=isLocked()?'解锁视角':'锁定视角';lock.setAttribute('aria-pressed',isLocked())}
+ lock.onclick=()=>{if(isLocked())locked.delete(q);else locked.add(q);syncLock()}
+ document.querySelector('header').append(modes,lock)
+ modes.onchange=()=>{
+  finishInk();atlas.persist();atlas.snapshot()
+  freeMode=modes.value==='black'
+  main.dataset.mode=modes.value
+  atlas.sync();toggleInk(modes.value!=='guide');repaint()
+ }
  $('wipe').onclick=clearInk
  const fingers=new Map(),fig=$('fig')
  let zoom=1
@@ -139,7 +154,7 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
   return max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))
  }
  main.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch'||fingers.size>=2||writing&&!onlyPen)return
+  if(isLocked()||freeMode||e.pointerType!=='touch'||fingers.size>=2||writing&&!onlyPen)return
   const r=fig.getBoundingClientRect()
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return
   fingers.set(e.pointerId,e)
@@ -151,8 +166,8 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
   fingers.set(e.pointerId,e);setZoom(zoom*distance()/d);e.stopPropagation()
  },true)
  for(const name of ['pointerup','pointercancel','lostpointercapture'])main.addEventListener(name,e=>fingers.delete(e.pointerId),true)
- window.zxLeave=()=>{finishInk();toggleInk(false);fingers.clear();setZoom(1)}
- window.zxEnter=repaint
+ window.zxLeave=()=>{atlas.persist();atlas.snapshot();finishInk();toggleInk(false);fingers.clear()}
+ window.zxEnter=()=>{syncLock();repaint()}
  new ResizeObserver(repaint).observe(main)
  repaint()
  addEventListener('keydown',e=>{if(e.key==='Escape')toggleInk(false)})
@@ -319,12 +334,12 @@ function makePDF(images){
 
   for(const el of main.querySelectorAll('section')){
    box(el,'#101b29',16,'#293d52')
-   panel(el)
+   if(!freeMode||el.id!=='stage')panel(el)
   }
   op('handwriting',overlay.toDataURL(),base.x,base.y,W,H,false,panels)
   return {ops,W,H,left:base.x,top:base.y}
  }
- const btn=$('exportBtn'),link=document.createElement('a')
+ atlas.pdf({capture,composite,makePDF});const btn=$('exportBtn'),link=document.createElement('a')
  link.download='三角形多解问题-课堂板书.pdf'
  link.target='_blank'
  btn.title='导出当前步骤的课堂板书'

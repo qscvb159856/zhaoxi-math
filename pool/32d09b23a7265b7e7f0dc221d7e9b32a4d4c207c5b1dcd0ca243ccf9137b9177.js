@@ -132,7 +132,7 @@ const DIAGRAMS = {
 <figure class="stem-diagram" aria-label="三棱台 A′B′C′-ABC 截去三棱锥 A′-ABC 示意图">
   <svg class="geo-svg" viewBox="0 0 296 232" width="296" height="232" fill="none" xmlns="http://www.w3.org/2000/svg">
     <!--
-      严格位似构造（位似中心 P(124,-40)，位似比 k = 0.5）：
+      严格相似构造（相似中心 P(124,-40)，相似比 k = 0.5）：
       下底 A(32,140) B(104,204) C(252,140)
       上底 A′(78,50) B′(114,82) C′(188,50)
       满足 A′B′∥AB、B′C′∥BC、A′C′∥AC 且三侧棱共点 P

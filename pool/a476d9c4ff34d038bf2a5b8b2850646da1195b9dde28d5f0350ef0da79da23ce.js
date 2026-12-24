@@ -1,5 +1,5 @@
-import {handout} from './handout.js?v=ex55'
-export function createDesk({stage3d,quiz,state,ui,LESSONS}){
+
+function createDesk({stage3d,quiz,state,ui,LESSONS}){
 const id=v=>document.getElementById(v)
 const [main,stage,plot,overlay,paper,slate,nib,pencil,rub,penOnly,sizes,colors,undoInk,modes,content]=
  'main stage gl overlay paper slate nib pencil rub penOnly sizes colors undoInk modes content'.split(' ').map(id)
@@ -24,7 +24,7 @@ visibilityButton.onclick=()=>showInk(overlay.style.opacity==='0')
 showInk(true)
 const ctxInk=overlay.getContext('2d')
 let onlyPen=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-try{const stored=localStorage.getItem(window.zxPrefix+'poly51.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
+try{const stored=localStorage.getItem(window.zxPrefix+'rev59.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
 let diameter=36
 function selectRadius(d){
  diameter=d;nib.style.width=nib.style.height=d+'px'
@@ -35,9 +35,40 @@ selectRadius(36)
 penOnly.setAttribute('aria-pressed',onlyPen)
 penOnly.onclick=()=>{
  finishInk();onlyPen=!onlyPen;penOnly.setAttribute('aria-pressed',onlyPen)
- try{localStorage.setItem(window.zxPrefix+'poly51.penOnly',onlyPen?'1':'0')}catch{}
+ try{localStorage.setItem(window.zxPrefix+'rev59.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
+const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s,c)=>trace(s,0,true,c),
+ describe(){
+  if(!page||!state.frame)return
+  const {lesson:L,params:p}=state.frame,number=LESSONS.indexOf(L)+1||LESSONS.findIndex(l=>l.id===page)+1
+  const stage=p.stage||0,t=L.steps?.find(s=>s.stage===stage)?.t||L.steps?.[stage]?.t||''
+  const letter=t.match(/^([A-D])\s*项/)?.[1]
+  let branch=letter||'主图'
+  if(L.n){
+   const choices=[...document.querySelectorAll('.switches button')]
+   if(choices[p.tab])branch=choices[p.tab].textContent.trim()
+   if([11,43].includes(number)&&stage>=1&&stage<=4)branch='ABCD'[stage-1]
+  }else if(number===15&&stage>0&&stage<3)branch=['','I','II'][stage]
+  else if(p.tab!=null&&L.tabs)branch='图 '+(p.tab+1)
+  else if(p.demo!=null)branch=document.getElementById('example55')?.dataset.branch||(p.demo?'反例':'正例')
+  return {page,number,stage,branch,mode:main.dataset.mode,legacy:inkKey(),rev:!!L.n}
+ },
+ readView(){
+  const {theta,phi,radius,target}=stage3d.controls.state
+  return {theta,phi,radius,target:target.toArray(),panX,panY,zoomLab,params:{...state.frame.params},lab:window.zxExperiment?.read()}
+ },
+ applyView(v){
+  const s=stage3d.controls.state
+  if(!viewLocked()){
+   ;({panX,panY,zoomLab}=v)
+   s.theta=s.tTheta=v.theta;s.phi=s.tPhi=v.phi;s.radius=s.tRadius=v.radius
+   s.target.fromArray(v.target);s.tTarget.copy(s.target)
+  }
+  const {stage,progress,...params}=v.params
+  if(stage===state.frame.params.stage&&progress!=null)params.progress=progress
+  if(hasLab){const f=state.set(params);stage3d.renderFrame(f);ui.syncSliders(f);stage3d.controls.update();draw();window.zxRefreshPanel?.(f)}
+ }})
 let fluorescent=false
 const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
 function buttonsInk(){
@@ -49,7 +80,7 @@ function buttonsInk(){
  pencil.textContent=writing&&!erasing&&!fluorescent?'画笔':'画笔'
  rub.textContent=erasing?'橡皮':'橡皮'
  Array.from(colors.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===color&&!erasing))
- undoInk.disabled=!layers.get(inkKey())?.length
+ undoInk.disabled=!atlas.canUndo()
 }
 function toggleInk(active,erase=false,marker=false){
  fluorescent=active&&marker
@@ -64,13 +95,14 @@ function repaint(){
  if(!w||!h)return
  if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
  ctxInk.clearRect(0,0,w,h)
- for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s.marker||s!==stroke)
+ atlas.render();if(stroke?.p.length)trace(stroke,0,true)
  buttonsInk()
 }
 // Draw only the newly sampled segment, joining at midpoints. Replay in original coordinates.
 function trace(s,from,end,c=ctxInk){
  const p=s.p,n=p.length
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
+ if(s.clip){const [x,y,w,h]=s.clip;c.beginPath();c.rect(x*s.w,y*s.h,w*s.w,h*s.h);c.clip()}
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
  c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
@@ -82,15 +114,10 @@ function trace(s,from,end,c=ctxInk){
  c.stroke();c.restore()
 }
 function finishInk(){
- if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
+ if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);const done=stroke;stroke=null;atlas.commit(done)}
  nib.hidden=true
 }
-function clearInk(){
- finishInk()
- const history=layers.get(inkKey())
- if(history?.length&&!history.at(-1).clear)history.push({clear:true});window.zxSave()
- repaint()
-}
+function clearInk(){document.getElementById("wipe").onclick()}
 for(const el of [paper,overlay,slate]){
  function sample(e,end=false){
   if(!accepted(e)||!stroke||stroke.id!==e.pointerId||stroke.el!==el)return
@@ -103,15 +130,15 @@ for(const el of [paper,overlay,slate]){
   }
   if(s.erase){nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'}
   if(s.marker)repaint();else if(p.length>start||end)trace(s,start,end)
-  if(end){window.zxSave();stroke=null;nib.hidden=true}
+  if(end){const done=stroke;stroke=null;atlas.commit(done);nib.hidden=true}
  }
  el.onpointerdown=e=>{
   if(!accepted(e))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  if(!layers.has(inkKey()))layers.set(inkKey(),[])
+  atlas.sync()
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
-  layers.get(inkKey()).push(stroke);sample(e);buttonsInk()
+  sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
   if(erasing&&accepted(e)&&!stroke&&el===overlay){
@@ -253,10 +280,10 @@ function setMode(mode,remember=true){
  freeMode=mode==='black';main.dataset.mode=mode;zx.restore()
  for(const b of modes.children)b.setAttribute('aria-pressed',b.dataset.mode===mode)
  toggleInk(mode==='note'&&(remember||saved.get(page)?.inkActive!==false))
- if(remember){stage3d.resize();draw();repaint()}
+ if(remember){atlas.sync();stage3d.resize();draw();repaint()}
 }
 for(const b of modes.children)b.onclick=()=>setMode(b.dataset.mode)
-function leave(){
+function leave(){if(page){atlas.persist();atlas.snapshot()}
  if(!page)return
  finishInk();fingers.clear()
  pdf.record(page)
@@ -268,6 +295,7 @@ function enter(f){
  page=f.lesson.id
  hasLab=f.kind!=='quiz'&&!main.classList.contains('wide')
  const v=saved.get(page)
+ if(f.lesson.extra&&v){v.shown=[];v.all=false;v.step=0;if(v.params.stage&&!viewLocked()&&!layers.get(page)?.length){v.params={...f.params};v.scroll=0};v.params.stage=0}
  zoomLab=v?.zoomLab??1;panX=v?.panX??0;panY=v?.panY??0
  setMode(v?.mode||'guide',false)
  for(const k of v?.shown||[])ui.syncSteps(v.step,k)

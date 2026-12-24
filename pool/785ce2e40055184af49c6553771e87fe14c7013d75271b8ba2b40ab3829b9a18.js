@@ -159,7 +159,7 @@ async function bootstrap() {
     }, STEP_INTERVAL_MS);
   }
 
-  function applyFrame(frame, opts = {}) {
+  function applyFrame(frame, opts = {}) {queueMicrotask(()=>window.atlas?.sync());
     if (frame.kind === 'quiz') {
       stageEl.classList.add('nostage');
       stage3d.renderFrame(frame, opts);
@@ -285,7 +285,7 @@ async function bootstrap() {
     }
   });
 
-  let dragging=null
+  window.zxRefreshPanel=syncExample;let dragging=null
   function syncExample(f){
     const e=f.demo,el=document.getElementById('example55')
     if(!el||!e)return
@@ -307,13 +307,13 @@ async function bootstrap() {
     dragging=null;delete stageEl.dataset.editing
     if(!f.demo)return
     const panel=document.createElement('div')
-    panel.id='example55'
+    panel.id='example55';panel.dataset.branch=f.params.demo?'反例':'正例'
     const cut=f.lesson.id==='fru-def',text=({'prism-def':'上底宽度变化','pyr-reg':'拖动锥顶 P · 偏移','fru-prop':'拖动上底顶点 · 宽度变化','fru-def':'截面倾角'})[f.lesson.id]
     panel.innerHTML='<div><button id="normal">正例</button><button id="oppose">反例</button><span>'+text+'</span></div><label><input aria-label="'+text+'" type="range" min="'+(cut?0:-100)+'" step="1"><output></output></label><div id="exMsg"></div>'
     const parent=document.getElementById('content')
     parent.prepend(panel)
-    panel.querySelector('#normal').onclick=()=>modify(0)
-    panel.querySelector('#oppose').onclick=()=>modify(cut?Math.min(24,state.frame.demo.limit):65)
+    panel.querySelector('#normal').onclick=()=>{panel.dataset.branch='正例';modify(0)}
+    panel.querySelector('#oppose').onclick=()=>{panel.dataset.branch='反例';modify(cut?Math.min(24,state.frame.demo.limit):65)}
     panel.querySelector('input').oninput=e=>modify(+e.target.value)
     syncExample(f)
   }

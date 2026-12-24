@@ -56,6 +56,19 @@ penOnly.onclick=()=>{
  try{localStorage.setItem(window.zxPrefix+'sine.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
+const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s,c)=>trace(s,0,true,c),
+ describe(){
+  if(!page)return
+  const branch=page===6?'ABCD'[mode]||'A':[38,39,29].includes(page)?mode?'情形二':'情形一':page===12?['锐角','直角','钝角'][mode]||'锐角':[21,23,24,27].includes(page)?(ang>90?'钝角':ang===90?'直角':'锐角'):'主图'
+  return {page,number:n+1,branch,mode:freeMode?'black':annotating?'note':'guide',legacy:inkKey(),sine:true}
+ },
+ readView(){return {x,y,u,ang,yaw,pitch,mode,labels,zoomLab,panX,panY,touched,elapsed,k,lab:window.zxExperiment?.read()}},
+ applyView(v){
+  if(!hasLab||freeMode)return
+  ;({x,y,u,ang,yaw,pitch,mode,labels,zoomLab,panX,panY,touched,elapsed}=v)
+  if(window.slider)slider.value=u
+  draw()
+ }})
 let fluorescent=false
 const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
 function buttonsInk(){
@@ -67,7 +80,7 @@ function buttonsInk(){
  pencil.textContent=writing&&!erasing&&!fluorescent?'画笔':'画笔'
  rub.textContent=erasing?'橡皮':'橡皮'
  Array.from(colors.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===color&&!erasing))
- undoInk.disabled=!layers.get(inkKey())?.length
+ undoInk.disabled=!atlas.canUndo()
 }
 function toggleInk(active,erase=false,marker=false){
  fluorescent=active&&marker
@@ -82,13 +95,14 @@ function repaint(){
  if(!w||!h)return
  if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
  ctxInk.clearRect(0,0,w,h)
- for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s.marker||s!==stroke)
+ atlas.render();if(stroke?.p.length)trace(stroke,0,true)
  buttonsInk()
 }
 // Draw only the newly sampled segment, joining at midpoints. Replay in original coordinates.
 function trace(s,from,end,c=ctxInk){
  const p=s.p,n=p.length
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
+ if(s.clip){const [x,y,w,h]=s.clip;c.beginPath();c.rect(x*s.w,y*s.h,w*s.w,h*s.h);c.clip()}
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
  c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
@@ -100,15 +114,10 @@ function trace(s,from,end,c=ctxInk){
  c.stroke();c.restore()
 }
 function finishInk(){
- if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
+ if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);const done=stroke;stroke=null;atlas.commit(done)}
  nib.hidden=true
 }
-function clearInk(){
- finishInk()
- const history=layers.get(inkKey())
- if(history?.length&&!history.at(-1).clear)history.push({clear:true});window.zxSave()
- repaint()
-}
+function clearInk(){document.getElementById("wipe").onclick()}
 for(const el of [paper,overlay,slate]){
  function sample(e,end=false){
   if(!accepted(e)||!stroke||stroke.id!==e.pointerId||stroke.el!==el)return
@@ -121,15 +130,15 @@ for(const el of [paper,overlay,slate]){
   }
   if(s.erase){nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'}
   if(s.marker)repaint();else if(p.length>start||end)trace(s,start,end)
-  if(end){window.zxSave();stroke=null;nib.hidden=true}
+  if(end){const done=stroke;stroke=null;atlas.commit(done);nib.hidden=true}
  }
  el.onpointerdown=e=>{
   if(!accepted(e)||(freeMode&&el===paper))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  if(!layers.has(inkKey()))layers.set(inkKey(),[])
+  atlas.sync()
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
-  layers.get(inkKey()).push(stroke);sample(e);buttonsInk()
+  sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
   if(erasing&&accepted(e)&&!stroke&&el===overlay){

@@ -3,7 +3,7 @@ const freePages=new Set(),markedPages=new Set(),records=new Map(),views=new Map(
 const inkKey=()=>freeMode?'black'+page:annotating?'note'+page:page
 function resetPage(){
  if(viewLocked())return
- for(const id of [page,'black'+page,'note'+page]){layers.delete('highlight:'+id);layers.delete(id);window.zxSave();frames.delete(id)}
+ // Reset the model only.
  freePages.delete(page);markedPages.delete(page);views.delete(page)
  k=0;records.delete(page);go(n,false,true)
 }
@@ -48,7 +48,7 @@ function modeBoard(v,leaving=false){
  repaint();fit()
 }
 guide.classList.add('on');guide.setAttribute('aria-pressed','true')
-function anglePick(a){ang=a;setU(u)}
+function anglePick(a){const b=u;ang=a;atlas.sync();ang=a;setU(b)}
 function axisRow(p,obt=false){
  const rev=p===25,dual=p===24
  const labels=rev?['2','4√3']:dual?['1','√2']:['√3','2']
@@ -88,7 +88,7 @@ function drawAxes(){
  if(dual)for(const el of tools.querySelectorAll('button'))if(el.textContent.includes('°'))el.setAttribute('aria-pressed',el.textContent.includes(ang+'°'))
 }
 function remember(){
- if(!page)return;finishInk()
+ if(!page)return;finishInk();atlas.persist();atlas.snapshot()
  saveFigure()
  if(k||annotating||freeMode||hasMarks(page)||!records.has(page))records.set(page,{progress:k,steps:k&&!freeMode&&!annotating})
  if(k||annotating||freeMode||hasMarks(page)||pdfBox.open)storeFrame()

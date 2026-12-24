@@ -99,7 +99,7 @@ function frame(lesson,params){
  return {lesson,params,controls,kind,parts:[],values:{}}
 }
 const state={set(p){return this.frame=frame(this.frame.lesson,{...this.frame.params,...p})}}
-function refresh(p={}){
+window.zxRefreshPanel=f=>{if(experiments[f.lesson.n])updateLab(f);range.value=f.params.p};function refresh(p={}){queueMicrotask(()=>window.atlas?.sync());
  const f=state.set(p),{kind,params:t}=f
  if(t.demo==='cutDemo')t.tilt=Math.min(angleLimit(t),t.tilt)
  stage3d.renderFrame(f)

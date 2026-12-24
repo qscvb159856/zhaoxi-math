@@ -38,9 +38,9 @@ function storeFrame(){
    const a=el.closest('.hide-tail')||el.closest('svg'),r=rect(a)
    const val=k=>+el.getAttribute(k)
    let path
-   if(el.localName==='path')path=new Path2D(el.getAttribute('d'))
-   if(el.localName==='circle'){path=new Path2D();path.arc(val('cx'),val('cy'),val('r'),0,T)}
-   if(el.localName==='line'){path=new Path2D();path.moveTo(val('x1'),val('y1'));path.lineTo(val('x2'),val('y2'))}
+   if(el.localName==='path')path=new window.zxPath(el.getAttribute('d'))
+   if(el.localName==='circle'){path=new window.zxPath();path.arc(val('cx'),val('cy'),val('r'),0,T)}
+   if(el.localName==='line'){path=new window.zxPath();path.moveTo(val('x1'),val('y1'));path.lineTo(val('x2'),val('y2'))}
    op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily)
   }
  }
@@ -116,7 +116,7 @@ async function composite(frame,include){
   svg(bounds,m,path,fill,stroke,width,str,x,y,font){
    c.save();clipBox(...bounds);c.transform(...m)
    c.fillStyle=fill;c.strokeStyle=stroke;c.lineWidth=width
-   if(path){if(fill!=='none')c.fill(path);if(stroke!=='none')c.stroke(path)}
+   if(path){path=window.zxPath.build(path);if(fill!=='none')c.fill(path);if(stroke!=='none')c.stroke(path)}
    else{c.font=font;c.textAlign='center';c.fillText(str,x,y)}
    c.restore()
   },
@@ -217,3 +217,4 @@ async function exportLesson(backup=false){
  }catch(err){console.error(err);pdfStatus.textContent='导出未完成，'+(err.message||'请尝试仅导出当前页')}
  finally{printAction.disabled=fallback.disabled=false}
 }
+window.atlas.pdf({capture(){storeFrame();return frames.get(inkKey())},composite,makePDF})

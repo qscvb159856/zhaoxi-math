@@ -11,6 +11,32 @@ body #pens button:disabled{opacity:.48}
 body #pens #zxTray:not([hidden]){display:flex;position:absolute;align-items:center;z-index:1000;bottom:calc(100% + 10px);right:0;gap:8px;background:#101d2c;padding:9px;border-radius:13px;border:1px solid #3b536a;box-shadow:0 8px 24px #0008}
 body header #pens #zxTray:not([hidden]){bottom:auto;top:calc(100% + 10px)}
 body #pens #zxTray button{white-space:nowrap;font-size:14px}
+body #pens #zxTray:not([hidden]){flex-wrap:wrap;width:min(635px,84vw)}
+.atlasPDF{color:#ecf7ff;background:#101d2c;border:1px solid #47617a;border-radius:18px;padding:24px}
+.atlasPDF select,.atlasPDF button,.zxDemo button{background:#17364a;color:#ecf7ff;border:1px solid #466782;border-radius:9px;padding:7px 10px;font-size:15px;min-height:36px}
+.atlasPDF a,.zxDemo>button{color:#ffca68}
+.zxDemo{position:absolute;z-index:22;bottom:92px;right:10px}
+#main #stagewrap:has(.zxDemo.open) :is(#anim-bar,.rot-ctrl,#rot-ctrl,#view-switcher,#hud-topright){display:none!important}
+#triModes{font-size:14px;border-radius:8px;padding:8px;color:#75f4c8;background:#101d2c;border:1px solid #355267}
+#main[data-mode=black]>section#stage>*{visibility:hidden}
+#main[data-mode=black]>section#stage{background:radial-gradient(#24425a 1px,transparent 1px) 0 0/24px 24px,#0c1623}
+body footer #pens #zxTray:not([hidden]){max-width:53vw}
+#main #stage:has(.zxDemo.open){isolation:isolate}
+#main #stage:has(.zxDemo.open)>:not(.zxDemo){visibility:hidden}
+#main #stage:has(.zxDemo.open) #lens{visibility:hidden}
+.zxFilter{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap;padding:3px}
+.zxFilter button{min-height:31px;color:#e2edf7;background:#14283b;border:1px solid #355367;border-radius:7px;font-size:14px;padding:3px 8px}
+.zxFilter button.on{border-color:#ffca68;color:#ffca68}
+section#stage:has(>.zxFilter){grid-template-rows:auto minmax(180px,1fr) auto auto auto}
+#stage>.zxFilter{position:static}
+.zxDemo:not(.open)>:not(button){display:none}
+.zxDemo.open{inset:0;background:#0c1928;display:flex;flex-direction:column}
+.zxDemo.open>button{position:absolute;right:4px;top:4px}
+#main #stage .zxDemo canvas{position:static!important;inset:auto;display:block;object-fit:contain;flex:1;width:100%;height:0;min-height:0;touch-action:none}
+#main #tools[hidden]{display:none!important}
+#main .zxDemo button[hidden]{display:none!important}
+.zxDemo div{display:flex;justify-content:center;gap:5px;padding:6px}
+.zxDemo input{flex:1;min-width:36px;accent-color:#ffca68}
 body #pens #colors{display:flex;gap:4px}
 body #pens #colors button{background:var(--tone);width:26px;height:26px;border-radius:50%;padding:0}
 body #pens #colors button[aria-pressed=true]{outline:2px solid white}
