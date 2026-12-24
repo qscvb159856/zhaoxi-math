@@ -92,6 +92,7 @@ function autoLabelsForGeo(geo) {
   return out;
 }
 
+const TIP_COLOR = {P: 0xffca68, Q: 0xff836e};
 function styleAuxRenderer(auxObj, colorHex) {
   if (!auxObj?.object) return;
   if (auxObj.object.material?.dispose) auxObj.object.material.dispose();
@@ -115,11 +116,11 @@ function buildDashedSegs(segs, dashLen, gapLen) {
     if (len < 1e-5) continue;
     const step = dashLen + gapLen;
     const cnt = Math.max(2, Math.floor(len / step));
-    const unit = len / cnt;
+    const unit = len / (cnt - gapLen / step);
     const drawFrac = dashLen / step;
     for (let k = 0; k < cnt; k++) {
       const t0 = (k * unit) / len;
-      const t1 = Math.min(1, (k * unit + unit * drawFrac) / len);
+      const t1 = k === cnt - 1 ? 1 : (k + drawFrac) * unit / len;
       out.push({ a: a.clone().lerp(b, t0), b: a.clone().lerp(b, t1) });
     }
   }
@@ -344,7 +345,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     const solid = Geo.makeSolid(geo, {
       showDots,
       colorMap,
-      dotSize: part.dotSize || 0.044,
+      dotSize: part.dotSize || 0.031,
       opaque: !isTranslucent,
       opacity: partOpacity
     });
@@ -416,8 +417,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     sub.add(er.object, er.dashObject, er.hiObject);
 
     const gRad = geoRadius(geo);
-    const auxRadius = Math.max(0.022, Math.min(0.048, gRad * 0.0155));
-    const auxSegs = (part.aux || []).map((s) => ({
+    const auxRadius = Math.max(0.009, Math.min(0.015, gRad * 0.008));
+    const auxSegs = (part.aux || []).filter(s => !s.tip).map((s) => ({
       a: s.a instanceof THREE.Vector3 ? s.a : new THREE.Vector3(s.a.x, s.a.y, s.a.z),
       b: s.b instanceof THREE.Vector3 ? s.b : new THREE.Vector3(s.b.x, s.b.y, s.b.z)
     }));
@@ -436,6 +437,24 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     if (auxSegs.length) aux.set(auxSegs, auxRadius);
     if (aux2Dashed.length) aux2.set(aux2Dashed, auxRadius * 0.92);
 
+    // Keep the last dash flush with the exact shared endpoint. Draw caps
+    // after all transparent guides, independent of camera depth sorting.
+    for (const tip of ['P', 'Q']) {
+      const rays = part.aux?.filter(s => s.tip === tip);
+      if (!rays?.length) continue;
+      const color = new THREE.Color(TIP_COLOR[tip]).convertSRGBToLinear();
+      const dashes = buildDashedSegs(rays, 0.09, 0.055);
+      const guides = new Geo.AuxRenderer(dashes.length, color);
+      styleAuxRenderer(guides, color);
+      guides.object.renderOrder = tip === 'P' ? 20 : 21;
+      guides.set(dashes, 0.009);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 24, 16),
+        new THREE.MeshBasicMaterial({color, transparent:true, opacity:1, depthTest:false, depthWrite:false}));
+      cap.position.copy(rays[0].b);
+      cap.renderOrder = tip === 'P' ? 24 : 25;
+      cap.name = tip;
+      sub.add(guides.object, cap);
+    }
     contentGroup.add(sub);
 
     const entry = {
@@ -566,6 +585,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
             partIdx: pi,
             i: l.i,
             localPoint: lp,
+            tip: part.aux?.some(s => s.tip === l.t),
             text: l.t
           });
         } else if (l.i != null && entry.geo.vertices[l.i]) {
@@ -593,7 +613,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     }
     labelEl.innerHTML = labelItems.map((item) => {
       const cls = item.kind === 'solidname' ? 'solidname' : 'vlabel';
-      return `<span class="${cls}">${item.text}</span>`;
+      const style = item.tip ? ` style="color:#${TIP_COLOR[item.text].toString(16)}"` : "";
+      return `<span class="${cls}"${style}>${item.text}</span>`;
     }).join('');
     labelNodes = Array.from(labelEl.children);
   }
@@ -869,7 +890,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       const centers = entry.solid.userData.centers;
       const vis = Geo.computeVisibility(entry.geo, camera, normals, centers, entry.sub.position, entry.vis);
       entry.vis = vis;
-      const edgeR = builtParts.length >= 3 ? 0.02 : 0.024;
+      const edgeR = builtParts.length >= 3 ? 0.011 : 0.013;
       entry.er.update(entry.geo.edges, entry.geo.vertices, vis, edgeR, entry.hiEdges);
 
       // 与滞回棱线严格同步的顶点前后判定（避免棱线仍为实线时端点小球提前频闪消失）
@@ -1007,8 +1028,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
         isBack,
         ax: anchor.x,
         ay: anchor.y,
-        x: sp.x,
-        y: sp.y
+        x: item.tip ? anchor.x + (item.text === "P" ? -22 : 22) : sp.x,
+        y: item.tip ? anchor.y - 20 : sp.y
       });
     });
 

@@ -126,7 +126,7 @@ function makeStage(gl,stage){
   if(bold&&!dash&&points.length===2){
    const a=V(...points[0]),b=V(...points[1]),len=a.distanceTo(b)
    if(len<.00001)return
-   const m=face(slot('rod',()=>new T.CylinderGeometry(.016,.016,1,8)),color,.98,'辅助线')
+   const m=face(slot('rod',()=>new T.CylinderGeometry(.010,.010,1,8)),color,.98,'辅助线')
    m.scale.y=len;m.position.copy(a).lerp(b,.5);m.quaternion.setFromUnitVectors(up,b.sub(a).normalize());m.renderOrder=3;return
   }
   const geo=raw(dash?'dashed':'line',points.length),pos=geo.attributes.position
@@ -138,7 +138,7 @@ function makeStage(gl,stage){
    }
   }
   if(changed)invalidate(geo)
-  const m=slot(dash?'dashes':'lines',()=>new T.Line(geo,dash?new T.LineDashedMaterial({color,dashSize:.085,gapSize:.054}):new T.LineBasicMaterial({color})))
+  const m=slot(dash?'dashes':'lines',()=>new T.Line(geo,dash?new T.LineDashedMaterial({color,dashSize:.074,gapSize:.047}):new T.LineBasicMaterial({color})))
   m.geometry=geo;m.material.color.setHex(color)
   if(dash&&(changed||!geo.attributes.lineDistance)){
    if(!geo.attributes.lineDistance)geo.setAttribute('lineDistance',new T.BufferAttribute(new Float32Array(points.length),1))
@@ -150,8 +150,12 @@ function makeStage(gl,stage){
  }
  const seg=(a,b,c=gold,d=false)=>line([a,b],c,d,true)
  function dot(p,text,c=gold){
-  const m=slot('dot',()=>new T.Mesh(new T.SphereGeometry(.041,14,10),new T.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false})))
-  m.material.color.setHex(c);m.name='标记点';m.position.set(...p);m.renderOrder=20;mount(m)
+  const m=slot('dot',()=>new T.Mesh(new T.SphereGeometry(.031,20,14),new T.MeshBasicMaterial({transparent:true,depthWrite:false,depthTest:false})))
+  m.material.color.setHex(c);m.name='标记点';m.position.set(...p)
+  // Reapply scale and layer when reusing a pooled marker.
+  const axial=p[0]===0&&p[2]===0
+  m.scale.setScalar(axial?1.12:1)
+  m.renderOrder=axial?22:20;mount(m)
   if(text){
    let el=textCache.get(text)
    if(!el){

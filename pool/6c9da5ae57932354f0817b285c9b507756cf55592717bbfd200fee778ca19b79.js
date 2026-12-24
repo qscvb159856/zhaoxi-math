@@ -105,6 +105,24 @@ function group(kind,l){
   }
 }
 
+// Adjacent lateral rays meet when their shared side shrinks to zero.
+// The smaller of the two side ratios gives the earliest t=1/(1-k).
+function extensions(item,apex){
+  const v=item.geo.vertices,n=v.length/2
+  const add=(indices,b,t)=>{
+    item.labels.push({p:b.toArray(),t})
+    for(const i of indices)item.aux.push({a:v[i+n],b,tip:t})
+  }
+  if(apex)return add(Array.from({length:n},(_,i)=>i),apex,'P')
+  const ratio=i=>v[i+n].distanceTo(v[i+n+1])/v[i].distanceTo(v[i+1])
+  const k0=ratio(0),k1=ratio(1),first=k0<=k1?0:1
+  const t=1/(1-Math.min(k0,k1))
+  for(const i of [first,first+2]){
+    const j=(i+1)%4
+    add([i,j],mid(v[i],v[j]).lerp(mid(v[i+n],v[j+n]),t),i===first?'P':'Q')
+  }
+}
+
 function solution(l,p,stage){
   const parts=l.model.parts.filter(s=>stage.visible.includes(s.id)).map(s=>{
     const geo=Geo.fromSpec(s.geo),v=geo.vertices
@@ -121,6 +139,11 @@ function solution(l,p,stage){
       item.labels.push({t:'H',p:[v[4].x,v[0].y,v[4].z]})
     item.hi=stage.hi?.[s.id]??{}
     for(const key of ['aux','aux2'])item[key]=(stage[key]?.[s.id]??[]).map(x=>({a:x.p?vec(x.p):v[x.a],b:x.q?vec(x.q):v[x.b]}))
+    if(s.geo.kind==='prismatoid')extensions(item)
+    if(l.id==='fru-q2'&&p.stage===4){
+      const {h,rBottom,rTop}=s.geo.opts
+      extensions(item,vec([0,h/(1-rTop/rBottom),0]))
+    }
     if(l.id==='prism-q6'&&p.stage===0){
       const d=v[1].clone().lerp(v[2],2/3)
       item.aux=[{a:v[0],b:d},{a:d,b:v[4]},{a:v[0],b:v[4]},{a:v[2],b:v[4]}]
@@ -194,8 +217,7 @@ export function scene(ref,raw={}){
   frame.parts.push(item)
   if(lesson.def3d)item.labels=lesson.def3d.labels.slice()
   if(apex){
-    item.labels.push({p:[0,apex,0],t:'P'})
-    item.aux=geo.vertices.slice(n).map(a=>({a,b:vec([0,apex,0])}))
+    extensions(item,vec([0,apex,0]))
     if(kind==='frustumCut')item.hi={faces:['top']}
   }
   if(['tetra','regularPyramid'].includes(kind)){
@@ -234,21 +256,15 @@ export function scene(ref,raw={}){
       msg=valid?'所有侧棱平行，符合棱柱定义。':'两底仍平行，但侧棱方向不同，不是棱柱。'
     }else{
       // A rectangular top with unequal x/z scale keeps every lateral face planar.
-      item.aux=[];item.labels=item.labels.filter(l=>l.t!=='P');const h=1.5,k=.62/1.1,xScale=k+.092*q
+      const h=1.5,k=.62/1.1,xScale=k+.092*q
       const original=Geo.frustum({n:4,rBottom:1.1,rTop:.62,h,phase:Math.PI/4})
-      const ax=h/(1-xScale),az=h/(1-k),cap=Math.max(ax,az)+.08
       handle=4
       for(let i=0;i<4;i++){
-        const a=v[i].copy(original.vertices[i]),b=v[i+4].set(a.x*xScale,h,a.z*k)
-        item.aux.push({a:b,b:a.clone().lerp(b,cap/h)})
+        const a=v[i].copy(original.vertices[i])
+        v[i+4].set(a.x*xScale,h,a.z*k)
       }
-      for(const y of valid?[az]:[az,ax]){
-        const X=v[0].x*(1-y/ax),Z=v[0].z*(1-y/az)
-        const left=point(-X,y,-Z),right=point(X,y,Z)
-        if(!valid)item.aux2.push({a:left,b:right})
-        item.labels.push({p:right.toArray(),t:valid?'P':y===az?'Q':'P'})
-      }
-      msg=valid?'两方向等比缩小，侧棱延长线共点。':'两方向缩比不同，延长线分组相交，不共点。'
+      extensions(item,valid?point(0,h/(1-k),0):null)
+      msg=valid?'两方向等比缩小，侧棱延长线共点。':'两方向缩比不同，侧棱延长先交于 P、Q，P ≠ Q。'
     }
     frame.demo={limit,valid,msg,handle}
   }
