@@ -11,6 +11,7 @@ function storeFrame(){
   if(a.width&&a.height)op('box',a.x,a.y,a.width,a.height,color,r,edge)
  }
  function glyphs(root){
+  window.zxGoldBoxes(root,op)
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement

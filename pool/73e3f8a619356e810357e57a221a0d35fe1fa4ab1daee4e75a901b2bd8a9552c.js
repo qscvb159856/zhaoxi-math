@@ -140,7 +140,7 @@ export function createUI({
     btnDir: document.getElementById('btn-dir'),
     btnDirClose: document.getElementById('btn-dir-close'),
     btnOrderReset: document.getElementById('btn-order-reset'),
-    btnHl: document.getElementById('btn-hl'),
+    btnHl: null,
     btnPrev: document.getElementById('btn-prev'),
     btnNext: document.getElementById('btn-next'),
     progressBar: document.getElementById('progressbar'),
@@ -1129,6 +1129,13 @@ export function createUI({
     });
 
     // 手动文字高亮（跳过 KaTeX 内部节点，防止破坏公式 DOM）
+    el.content.addEventListener('zxunmark',e=>{
+      const hit=e.target,L=LESSONS[curLessonIdx]
+      if(!L||!HL[L.id]||!hit.matches('.hl.man'))return
+      const key=decodeURIComponent(hit.dataset.hl)
+      HL[L.id]=HL[L.id].filter(x=>x.text!==key)
+      saveHL();hit.replaceWith(hit.textContent)
+    })
     el.btnHl?.addEventListener('click', () => {
       hlMode = !hlMode;
       el.btnHl.classList.toggle('on', hlMode);

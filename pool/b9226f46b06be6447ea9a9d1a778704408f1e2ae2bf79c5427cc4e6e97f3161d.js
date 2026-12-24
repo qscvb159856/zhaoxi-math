@@ -7,6 +7,7 @@ const {min,max,hypot,abs}=Math,clamp=(x,l,h)=>min(h,max(l,x))
 let page=null,hasLab=false,freeMode=false,zoomLab=1
 const saved=new Map(),inkKey=()=>page+'-'+main.dataset.mode
 function hasMarks(key){
+ if(layers.has('highlight:'+key))return true
  const h=layers.get(key)||[]
  return h.slice(h.map(i=>!!i.clear).lastIndexOf(true)+1).some(i=>!i.erase)
 }
@@ -37,17 +38,21 @@ penOnly.onclick=()=>{
  try{localStorage.setItem(window.zxPrefix+'poly51.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
+let fluorescent=false
+const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
 function buttonsInk(){
+ zx.sync(writing,fluorescent)
  sizes.hidden=!erasing
- for(const [b,active] of [[pencil,writing&&!erasing],[rub,erasing]]){
+ for(const [b,active] of [[pencil,writing&&!erasing&&!fluorescent],[rub,erasing]]){
   b.classList.toggle('on',active);b.setAttribute('aria-pressed',active)
  }
- pencil.textContent=writing&&!erasing?'结束手写':'画笔'
- rub.textContent=erasing?'结束擦除':'橡皮'
+ pencil.textContent=writing&&!erasing&&!fluorescent?'画笔':'画笔'
+ rub.textContent=erasing?'橡皮':'橡皮'
  Array.from(colors.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===color&&!erasing))
  undoInk.disabled=!layers.get(inkKey())?.length
 }
-function toggleInk(active,erase=false){
+function toggleInk(active,erase=false,marker=false){
+ fluorescent=active&&marker
  finishInk();writing=active;erasing=active&&erase;nib.hidden=true
  if(active)showInk(true)
  overlay.style.pointerEvents=active?'auto':'none'
@@ -59,7 +64,7 @@ function repaint(){
  if(!w||!h)return
  if(overlay.width!==w||overlay.height!==h){overlay.width=w;overlay.height=h}
  ctxInk.clearRect(0,0,w,h)
- for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s!==stroke)
+ for(const s of layers.get(inkKey())||[])if(s.clear)ctxInk.clearRect(0,0,w,h);else trace(s,0,s.marker||s!==stroke)
  buttonsInk()
 }
 // Draw only the newly sampled segment, joining at midpoints. Replay in original coordinates.
@@ -67,16 +72,17 @@ function trace(s,from,end,c=ctxInk){
  const p=s.p,n=p.length
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
- c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:3;c.fillStyle=c.strokeStyle=s.c
+ c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
- if(!from){c.beginPath();c.arc(...p[0],c.lineWidth/2,0,Math.PI*2);c.fill()}
+ if(s.marker)c.globalAlpha=.39
+ if(!from&&(!s.marker||n===1)){c.beginPath();c.arc(...p[0],c.lineWidth/2,0,Math.PI*2);c.fill()}
  c.beginPath();c.moveTo(...(from>1?mid(from-1):p[0]))
  for(let i=Math.max(1,from);i<n;i++)c.quadraticCurveTo(...p[i-1],...mid(i))
  if(end&&n>1)c.quadraticCurveTo(...p[n-1],...p[n-1])
  c.stroke();c.restore()
 }
 function finishInk(){
- if(stroke){trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
+ if(stroke){if(!stroke.marker)trace(stroke,stroke.p.length,true);stroke=null;window.zxSave()}
  nib.hidden=true
 }
 function clearInk(){
@@ -96,15 +102,15 @@ for(const el of [paper,overlay,slate]){
    if(!last||Math.hypot(x-last[0],y-last[1])>.42)p.push([x,y])
   }
   if(s.erase){nib.hidden=false;nib.style.left=e.clientX-r.left+'px';nib.style.top=e.clientY-r.top+'px'}
-  if(p.length>start||end)trace(s,start,end)
+  if(s.marker)repaint();else if(p.length>start||end)trace(s,start,end)
   if(end){window.zxSave();stroke=null;nib.hidden=true}
  }
  el.onpointerdown=e=>{
   if(!accepted(e))return
-  if(!e.isPrimary||e.button!==0||stroke)return
+  if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
   if(!layers.has(inkKey()))layers.set(inkKey(),[])
-  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,c:tone[color]}
+  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
   layers.get(inkKey()).push(stroke);sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
@@ -126,7 +132,7 @@ tone.forEach((t,i)=>{
  b.onclick=()=>{color=i;toggleInk(true)}
  colors.append(b)
 })
-pencil.onclick=()=>toggleInk(!writing||erasing)
+pencil.onclick=()=>toggleInk(!writing||erasing||fluorescent)
 rub.onclick=()=>toggleInk(!erasing,true)
 undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();repaint()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleInk(false)})
@@ -244,7 +250,7 @@ document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='r'&&!id('pdfBo
 const pdf=handout({id,stage3d,quiz,LESSONS,hasMarks,inkKey,finishInk})
 function setMode(mode,remember=true){
  if(remember){finishInk();pdf.record(page)}
- freeMode=mode==='black';main.dataset.mode=mode
+ freeMode=mode==='black';main.dataset.mode=mode;zx.restore()
  for(const b of modes.children)b.setAttribute('aria-pressed',b.dataset.mode===mode)
  toggleInk(mode==='note'&&(remember||saved.get(page)?.inkActive!==false))
  if(remember){stage3d.resize();draw();repaint()}

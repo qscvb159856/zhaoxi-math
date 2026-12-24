@@ -1,4 +1,4 @@
-function handout({id,stage3d,quiz,LESSONS,hasMarks,inkKey,finishInk}){
+export function handout({id,stage3d,quiz,LESSONS,hasMarks,inkKey,finishInk}){
 const {max,min}=Math,T=Math.PI*2,mint='#75f4c8',white='#edf6ff'
 const [main,stage,gl,panel,content,overlay,slate,paper,prints,pdfBox,pdfLink,pdfStatus,scopeInfo,withSteps,printAction,fallback]=
 'main stage gl panel content overlay slate paper prints pdfBox pdfLink pdfStatus scopeInfo withSteps printAction fallback'.split(' ').map(id)
@@ -25,10 +25,11 @@ function capture(page){
   if(r.width&&r.height)op('image',src,r.x,r.y,r.width,r.height)
  }
  function glyphs(root){
+  window.zxGoldBoxes(root,op)
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement
-   if(!node.data.trim()||el.closest('svg,[hidden],.solstep:not(.revealed),.step-lock,.steps-head,.solstepbar,.switches,#reference,.written-wrap,.written-ans,.q-feedback,.q-actions,.opt-mark,.btn-origin,.sliders,.qbtns,.qtip,.quizscore,.nethint,.rot-ctrl,.eval-actions,#lens,.katex-mathml'))continue
+   if(!node.data.trim()||el.closest('svg,[hidden],.solstep:not(.revealed),.step-lock,.steps-head,.solstepbar,.q-feedback,.q-actions,.opt-mark,.btn-origin,.sliders,.qbtns,.qtip,.quizscore,.nethint,.rot-ctrl,.eval-actions,#lens,#example55 button,.katex-mathml'))continue
    optional=!!el.closest(".steps-card");const s=getComputedStyle(el)
    if(!el.getClientRects().length||s.visibility==='hidden'||el.closest('.steps-card')&&!includeSteps)continue
    range.selectNodeContents(node)
@@ -69,7 +70,7 @@ function capture(page){
  if(!hasMarks(inkKey())&&content.querySelector('.steps-card,.sliders')){
   body=content.cloneNode(true)
   body.removeAttribute('id')
-  body.querySelectorAll('.steps-card[hidden],.switches,#reference,.written-wrap,.written-ans,.solstep:not(.revealed),.steps-head,.solstepbar,.q-actions,.q-feedback,.sliders,.eval-actions').forEach(el=>el.remove())
+  body.querySelectorAll('.solstep:not(.revealed),.steps-head,.solstepbar,.q-actions,.q-feedback,.sliders,.eval-actions').forEach(el=>el.remove())
   if(!includeSteps||!body.querySelector('.solstep.revealed'))body.querySelector('.steps-card')?.remove()
   body.classList.add('paperCopy')
   body.style.cssText='position:fixed;left:-5000px;top:0;pointer-events:none;overflow:visible;max-height:none!important;height:auto!important;width:'+a.width+'px'
@@ -80,9 +81,9 @@ function capture(page){
   for(let i=1;i<=8&&body.scrollHeight>a.height*(1+.18*i);i++)body.style.width=a.width*(1+.18*i)+'px'
  }
  const origin=rect(body)
- const fixed=body===content&&hasMarks(inkKey());const factor=fixed?1:min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
- if(!fixed&&body===content&&(factor<.999||content.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,content.scrollLeft,content.scrollTop,false])
- op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',fixed?-origin.x:body.scrollLeft-origin.x,fixed?-origin.y:body.scrollTop-origin.y)
+ const factor=min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
+ if(body===content&&(factor<.999||content.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,content.scrollLeft,content.scrollTop,false])
+ op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',body.scrollLeft-origin.x,body.scrollTop-origin.y)
  for(const el of body.querySelectorAll('.defbox,.duocard,.opt-btn,.fcard,.prop,.qcard,.hl,.tag,.q-badge,.solstep.revealed')){
   optional=!!el.closest('.steps-card')
   box(el,el.matches('.hl')?'#645327':'#15283a',8,'#29445b')
@@ -270,7 +271,7 @@ async function download(backup){
    if(pdfLink.href)URL.revokeObjectURL(pdfLink.href)
    const link=document.createElement('a')
    link.href=pdfLink.href=URL.createObjectURL(makePDF(images))
-   link.download='空间几何体中的旋转体-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
+   link.download='空间几何体中的多面体-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
    pdfStatus.textContent='已生成 '+images.length+' 页。未自动下载时请点下方链接。';pdfLink.hidden=false
   }
  }catch(e){console.error(e);pdfStatus.textContent='导出未完成，'+(e.message||'请检查图片加载后重试')}

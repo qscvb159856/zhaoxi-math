@@ -1,4 +1,4 @@
-<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080f18;color:#edf4f2;font:16px "Microsoft YaHei";--g:#75f4c8;--y:#ffca68;--size:clamp(18px,min(1.52vw,2.75vh),32px);height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
 header,footer,nav,.row{display:flex;align-items:center;gap:9px}header,footer{padding:12px 2vw;background:#0d1722;justify-content:space-between}
@@ -54,9 +54,9 @@ h3 small{float:right;color:#ffca68;font-weight:400}
 #value{flex-basis:7.6em}
 </style>
 <header><strong><b>△</b> 三角形多解问题</strong><nav><button>01　唯一解</button><button>02　逐项判断</button><button>03　两解条件</button></nav><div class=row><button id=zoom>投影大字</button><button id=screen>全屏</button></div></header>
-<main><section><article><div id=source></div><div id=stem></div><div id=opts></div><div id=board></div></article></section>
-<section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section></main>
-<footer><div class=row><button id=reset>↺ 重置本题</button><small>← → 逐步演示</small></div><div id=progress class=row></div><div class=row><small id=step></small><button id=prev>上一步</button><button id=next>下一步 →</button></div></footer>
+<main id="main"><section><article><div id=source></div><div id=stem></div><div id=opts></div><div id=board></div></article></section>
+<section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section><canvas id="overlay"></canvas><div hidden id="nib"></div></main>
+<footer><div class=row><button id=reset>↺ 重置本题</button><div id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></div><button id="exportBtn">导出 PDF</button></div><div id=progress class=row></div><div class=row><small id=step></small><button id=prev>上一步</button><button id=next>下一步 →</button></div></footer>
 <script>
 const $=id=>document.getElementById(id),r=Math.sqrt(3),t=Math.SQRT2,u=4*r/3;
 const math=s=>s.replace(/@(.*?)@/g,(_,v)=>'<m>'+v.replace(/[ABCHabcxyπ]/g,l=>'<i>'+l+'</i>').replace(/\{(.*?)\/(?!i>)(.*?)\}/g,'<f><span>$1</span><span>$2</span></f>')+'</m>');
@@ -219,8 +219,8 @@ function change(v){
 }
 function go(i,j=0){
 const carry=i===1&&j===6&&q===1&&k===5?x:null;
-q=i;k=j;useB=true;
-$('mode').innerHTML=q===1&&k===6?
+window.zxLeave?.();q=i;k=j;useB=true;
+window.zxEnter?.();$('mode').innerHTML=q===1&&k===6?
  '<button id="pillA" aria-pressed="false" onclick="selectTrack(false)">A 项 45° 锐角</button><button id="pillB" aria-pressed="true" onclick="selectTrack(true)">B 项 120° 钝角</button>':'';
 let [src,stem,opts,steps]=items[q],end=k===steps.length-1;
 document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===q));
@@ -263,4 +263,4 @@ svg.onpointerdown=e=>{if(!move)return;drag=e.pointerId;svg.setPointerCapture(dra
 svg.onlostpointercapture=()=>drag=null;
 svg.onpointermove=e=>{if(move&&drag===e.pointerId){let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());change(move(p.x,p.y))}};
 go(0)
-</script></html>
+</script><script src="triangle.js"></script></html>

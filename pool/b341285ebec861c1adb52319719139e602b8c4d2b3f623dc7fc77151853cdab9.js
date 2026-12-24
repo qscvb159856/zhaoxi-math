@@ -3,7 +3,7 @@ const freePages=new Set(),markedPages=new Set(),records=new Map(),views=new Map(
 const inkKey=()=>freeMode?'black'+page:annotating?'note'+page:page
 function resetPage(){
  if(viewLocked())return
- for(const id of [page,'black'+page,'note'+page]){layers.delete(id);window.zxSave();frames.delete(id)}
+ for(const id of [page,'black'+page,'note'+page]){layers.delete('highlight:'+id);layers.delete(id);window.zxSave();frames.delete(id)}
  freePages.delete(page);markedPages.delete(page);views.delete(page)
  k=0;records.delete(page);go(n,false,true)
 }
@@ -34,7 +34,7 @@ function modeBoard(v,leaving=false){
  for(const [b,on] of [[guide,!black&&!mark],[freeBtn,black],[annotate,mark]]){
   b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)
  }
- toggleInk(mark&&!leaving)
+ toggleInk(mark&&!leaving);zx.restore()
  if(leaving)return
  if(v){
   note.textContent=mark&&hasLab?'直接批注 · 结束手写后拖图':'点画笔可跨栏书写'
@@ -94,6 +94,7 @@ function remember(){
  if(k||annotating||freeMode||hasMarks(page)||pdfBox.open)storeFrame()
 }
 function hasMarks(key){
+ if(layers.has('highlight:'+key))return true
  let h=layers.get(key)||[]
  return h.slice(h.map(s=>!!s.clear).lastIndexOf(true)+1).some(s=>!s.erase)
 }
