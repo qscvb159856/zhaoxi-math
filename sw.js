@@ -1,4 +1,4 @@
-const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"0a3451e8ee9a95594666f87712e6ed8970c5fb2f5ab58426920dc3b20c5c4988","catalog.json":"633333ef9ffc141e6bddc490092d93e7eb178da2ef9c371bd26ae004325049ff"}, BUILD="d6f4812fa0e2d39c"
+const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"0a3451e8ee9a95594666f87712e6ed8970c5fb2f5ab58426920dc3b20c5c4988","catalog.json":"633333ef9ffc141e6bddc490092d93e7eb178da2ef9c371bd26ae004325049ff"}, BUILD="4070378885bcf9cb"
 const root=self.registration.scope, url=p=>new URL(p,root).href
 const ns='zx:'+root, shellName=ns+'shell:'+BUILD, dataName=ns+'data'
 const openData=()=>caches.open(dataName)
@@ -8,7 +8,7 @@ async function digest(buffer){
  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
 }
 async function checked(path,expected){
- const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),18000)
+ const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),60000)
  try{
   const r=await fetch(url(path),{cache:'no-store',signal:ac.signal})
   if(!r.ok)throw Error('下载失败 '+r.status)
@@ -17,10 +17,19 @@ async function checked(path,expected){
   return new Response(bytes,{headers:{'Content-Type':r.headers.get('Content-Type')||'application/octet-stream'}})
  }finally{clearTimeout(timer)}
 }
-self.addEventListener('install',e=>e.waitUntil((async()=>{
+const essential=['index.html','catalog.json']
+async function fill(paths){
  const cache=await caches.open(shellName)
- await Promise.all(Object.entries(SHELL).map(async ([p,h])=>cache.put(url(p),await checked(p,h))))
-})()))
+ await Promise.all(paths.map(async p=>{
+  if(await cache.match(url(p)))return
+  for(let attempt=0;attempt<2;attempt++){
+   try{return await cache.put(url(p),await checked(p,SHELL[p]))}
+   catch(e){if(attempt||!essential.includes(p))throw e}
+  }
+ }))
+}
+// Icons should not block the first visit on slow networks.
+self.addEventListener('install',e=>e.waitUntil(fill(essential)))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  await self.clients.claim()
  for(const k of await caches.keys())if(k.startsWith(ns+'shell:')&&k!==shellName)await caches.delete(k)
@@ -91,7 +100,9 @@ async function transact({op,id},port){
     }catch(e){error=e}
    }
   }
-  await Promise.all(Array.from({length:5},run))
+  const heartbeat=setInterval(()=>port.postMessage({progress:Math.max(1,done),total}),15000)
+  try{await Promise.all(Array.from({length:5},run))}
+  finally{clearInterval(heartbeat)}
   if(error){await collect(cache,installed);throw error}
   installed[id]={version:course.version,files:course.files,sizes:Object.fromEntries(keys.map(k=>[k,sizes[k]]))}
  }else throw Error('无效操作')
@@ -104,6 +115,7 @@ async function transact({op,id},port){
 let queue=Promise.resolve()
 self.addEventListener('message',e=>{
  if(e.data.op==='activate'){e.waitUntil(self.skipWaiting());return}
+ if(e.data.op==='status')e.waitUntil(Promise.allSettled(Object.keys(SHELL).filter(p=>!essential.includes(p)).map(p=>fill([p]))))
  const port=e.ports[0]
  queue=queue.then(()=>transact(e.data,port)).then(result=>port.postMessage({result})).catch(err=>port.postMessage({error:err.name==='QuotaExceededError'?'设备空间不足':err.message}))
  e.waitUntil(queue)
@@ -124,5 +136,11 @@ self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET'||!e.request.url.startsWith(root))return
  const path=e.request.url.slice(root.length).split('?')[0]||'index.html'
  if(path.startsWith('lesson/'))e.respondWith(lesson(path))
- else if(Object.hasOwn(SHELL,path))e.respondWith(caches.open(shellName).then(async c=>await c.match(url(path))||checked(path,SHELL[path])))
+ else if(Object.hasOwn(SHELL,path))e.respondWith(caches.open(shellName).then(async c=>{
+  const stored=await c.match(url(path))
+  if(stored)return stored
+  const r=await checked(path,SHELL[path])
+  await c.put(url(path),r.clone())
+  return r
+ }))
 })
