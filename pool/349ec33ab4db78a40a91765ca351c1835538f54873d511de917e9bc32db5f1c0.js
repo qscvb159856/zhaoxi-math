@@ -78,6 +78,10 @@
     group.add(er.hiObject);
     group.userData.outlineSegments = outlineSegs;
     group.userData.edgeRenderer = er;
+    if(kind!=='sphere'){
+      er.object.visible=er.dashObject.visible=false
+      group.userData.roundBody={botR,topR,h,y0}
+    }
 
     // 顶/底圆盘（可点击识别）
     const disks = [];

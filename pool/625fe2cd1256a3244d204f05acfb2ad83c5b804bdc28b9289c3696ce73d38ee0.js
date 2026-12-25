@@ -3,12 +3,7 @@
    所有几何部件严格来自 core/index.js 的 frame.parts，作答通过 state.answer()
    ========================================================================== */
 
-const MINI_FACE_COLORS = {
-  base: 0xd99b26,
-  top: 0x26bfa0,
-  side: 0x266bd6,
-  section: 0xf26430
-};
+const MINI_FACE_COLORS = {base:0xceb58b,top:0x84c9c1,side:0x799dca,section:0xe39a86};
 
 export function createQuizController(quizBox, core) {
   const { Geo, Solids } = core;
@@ -118,7 +113,7 @@ export function createQuizController(quizBox, core) {
   function initMiniCanvas(cv, part, item) {
     const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x08111c, 1);
+    renderer.outputEncoding=THREE.sRGBEncoding;renderer.setClearColor(0x08111c, 1);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 80);
@@ -126,7 +121,7 @@ export function createQuizController(quizBox, core) {
     const dl = new THREE.DirectionalLight(0xffffff, 0.85);
     dl.position.set(3.2, 5.5, 4.2);
     scene.add(dl);
-    const rim = new THREE.DirectionalLight(0x75f4c8, 0.45);
+    const rim = new THREE.DirectionalLight(0xffffff, .08);
     rim.position.set(-4, 3, -4);
     scene.add(rim);
 
@@ -206,7 +201,9 @@ export function createQuizController(quizBox, core) {
       camera.lookAt(center);
       if (geo && solid?.userData?.normals && edges) {
         prevVis = Geo.computeVisibility(geo, camera, solid.userData.normals, solid.userData.centers, null, prevVis);
-        edges.update(geo.edges, geo.vertices, prevVis, 0.02);
+        edges.object.visible=edges.dashObject.visible=false
+        scene.userData.parts=[{geo,sub:holder,solid,vis:prevVis,spec:part,glass:true}]
+        for(const mesh of solid.userData.faceMeshes)mesh.material.userData.surface=mesh.userData.type||'side'
       }
       window.zxMedia.three(renderer,scene,camera);
     }

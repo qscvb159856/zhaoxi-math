@@ -206,7 +206,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   }
   return result.sort((a,b)=>a.number-b.number)
  }
- async function sheet(a,include=true){
+ async function sheet(a,include=true,vector=false){
   const shot=await get(a.base+'|'+a.branch)
   if(!shot)throw Error('请重新打开第'+a.number+'页 '+a.branch)
   async function compose(item){
@@ -224,7 +224,8 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    for(const v of list(a.base))if(v.p&&visible(v,a))paint(v,ink.getContext('2d'))
    const panels=frame.panels||item.frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
    frame.ops.push([false,'handwriting',[ink.toDataURL(),frame.left,frame.top,frame.W,frame.H,false,panels]])
-   return live.composite(frame,include)
+   const branch=data.get('latest/'+a.base)
+   return live.composite(frame,include,true,(!branch||branch===a.branch)?ink:null)
   }
   const base=await compose(shot)
   const c=document.createElement('canvas'),g=c.getContext('2d'),w=c.width=base.w,h=base.h
@@ -241,7 +242,8 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   }
   g.fillStyle=zxTheme.p.gold;g.font='bold 32px sans-serif'
   g.fillText('第 '+a.number+' 页   ·   '+a.branch+'   '+({guide:'讲解',note:'批注',black:'自由黑板'}[a.mode]||'')+'   '+(shot.title||''),28,44,w-56)
-  return {w,h:c.height,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.94))}
+  if(!vector)return {w,h:c.height,blob:await base.printImage(c,base.lines)}
+  return {w,h:c.height,lines:base.lines,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.97))}
  }
  async function openPDF(){
   if(exporting)return
@@ -308,7 +310,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    ok.disabled=true
    try{
     const imgs=[],all=await validate()
-    for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked))}
+    for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked,true))}
     checkTheme();link.href=URL.createObjectURL(live.makePDF(imgs));link.download=document.title+'-课堂板书.pdf';link.hidden=false;link.click()
     status.textContent='已生成 '+imgs.length+' 页'
    }catch(e){status.textContent=e.message;console.error(e)}finally{ok.disabled=false}
@@ -597,7 +599,7 @@ async function output(mixed,print=false){
     if(cancel.hidden||!open())return
     if(p!==zxTheme.p)throw Error('主题已变化，请重试')
     status('合成 '+(j+1)+' / '+total)
-    imgs.push(j<sheets.length?await atlas.sheet(sheets[j]):await pageImage(snapshot,j-sheets.length,j+1,total))
+    imgs.push(j<sheets.length?await atlas.sheet(sheets[j],true,!print):await pageImage(snapshot,j-sheets.length,j+1,total))
    }
    if(print){
     const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-200vw;width:210mm;height:297mm';root.append(f)

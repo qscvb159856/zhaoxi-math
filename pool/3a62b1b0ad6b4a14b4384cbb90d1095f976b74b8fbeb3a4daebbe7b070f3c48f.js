@@ -476,7 +476,7 @@ export function createUI({
     });
 
     const cnt = el.content.querySelector('.solcount');
-    if (cnt) cnt.textContent = `第 ${activeStepIdx + 1} / ${lis.length} 步`;
+    if (cnt) cnt.textContent = `联动第 ${activeStepIdx + 1} / ${lis.length} 步`;
 
     const pb = el.content.querySelector('.sbtn.play');
     if (pb) {

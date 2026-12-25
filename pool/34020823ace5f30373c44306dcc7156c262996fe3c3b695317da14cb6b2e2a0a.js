@@ -228,7 +228,12 @@ async function bootstrap() {
       }
     },
     onExpandAllToggle(expanded) {
-      stopStepPlay(expanded ? 'all' : null, ui.getActiveStepIdx());
+      const k=expanded?ui.getStepCount()-1:ui.getActiveStepIdx()
+      stopStepPlay(expanded?'all':null,k)
+      if(expanded){
+        cutAnim=null;syncAnimBar()
+        applyFrame(state.set({stage:ui.getStageForStep(k),progress:1}),{refit:true})
+      }
     },
     onStepPlayToggle() {
       const total = ui.getStepCount();
@@ -296,6 +301,15 @@ async function bootstrap() {
     range.max=e.limit;range.value=val
     el.querySelector('output').textContent=val+(cut?'°':'%')
     el.querySelector('#exMsg').textContent=e.msg
+    if(f.lesson.id==='pyr-reg'){
+      const rows=document.querySelectorAll('#content .points li')
+      const notes=[['底面是正多边形','O 是它的中心'],['垂足 H 偏离 O','PH 是高，OH 是偏移量'],['侧棱不全相等','此时不是正棱锥']]
+      rows.forEach((row,i)=>{
+        if(!notes[i])return
+        const p=f.lesson.points[i],v=e.valid?[p.t,p.d]:notes[i]
+        for(const [j,node] of [...row.children].entries())if(node.textContent!==v[j])node.textContent=v[j]
+      })
+    }
     el.querySelector('#oppose').setAttribute('aria-pressed',String(!e.valid))
     el.querySelector('#normal').setAttribute('aria-pressed',String(e.valid))
   }
@@ -374,6 +388,7 @@ async function bootstrap() {
     f=desk.enter(f);mountExample(f);
     applyFrame(f, { forceRefit: true });
     desk.restore();
+    window.atlas?.sync();
 
     if (f.kind === 'frustumCut') {
       startFrustumCutAnim(true);if(f.params.demo||desk.viewLocked()){cutAnim.playing=false;cutAnim.progress=f.params.progress;syncAnimBar()}

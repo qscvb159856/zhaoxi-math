@@ -823,7 +823,7 @@
   // offset: 该几何体所在子组的世界坐标偏移（用于把相机位置换算到局部空间）
   // prev:   上一帧的可见性结果，用于滞回，消除棱线在临界位置的闪烁
   // 判据用归一化的方向点积（与距离无关），阈值相当于约 6° 的角度余量
-  var VIS_EPS = 0.1;
+  var VIS_EPS = .00001;
   function computeVisibility(geo, camera, faceNormals, faceCenters, offset, prev) {
     const camPos = camera.position.clone();
     if (offset) camPos.sub(offset);

@@ -3,13 +3,7 @@
    统一消费 core/index.js 产出的 frame = { lesson, kind, params, controls, parts, values, net, stage }
    ========================================================================== */
 
-const FACE_COLORS = {
-  base: 0xd99b26,     // 下底面：暖琥珀金
-  top: 0x26bfa0,      // 上底面：教书匠薄荷青
-  side: 0x266bd6,     // 侧面：深海科技蓝
-  section: 0xf26430,  // 截面：高饱和珊瑚橙
-  apex: 0x8b5cf6      // 顶点/辅助：星云紫
-};
+const FACE_COLORS = {base:0xceb58b,top:0x84c9c1,side:0x799dca,section:0xe39a86};
 
 const REV_COLORS = {
   cylinder: 0x266bd6,
@@ -23,11 +17,7 @@ const HI_FACE_EMISSIVE = 0x6e2c00;
 
 const EDGE_SOLID_COLOR = 0xdff4ff;   // 可见棱：冰蓝白高亮轮廓
 const EDGE_DASH_COLOR = 0x627d9c;    // 隐藏棱：冷静灰蓝虚线
-const EDGE_HI_COLOR = 0x75f4c8;      // 高亮棱：荧光薄荷青
-const AUX_COLOR = 0xf062ff;          // 辅助线 1（实线作图线）：高对比荧光洋红紫
-const AUX2_COLOR = 0x22e6ff;         // 辅助线 2（虚线高/投影）：高对比电光青
-const DOT_COLOR = 0xffc45e;          // 顶点高亮珠
-
+const EDGE_HI_COLOR = 0xf6d38e;
 const EDGE_OF_TYPE = {
   base: 'baseEdge',
   top: 'topEdge',
@@ -92,47 +82,7 @@ function autoLabelsForGeo(geo) {
   return out;
 }
 
-const TIP_COLOR = {P: 0xffca68, Q: 0xff836e};
-function styleAuxRenderer(auxObj, colorHex) {
-  if (!auxObj?.object) return;
-  if (auxObj.object.material?.dispose) auxObj.object.material.dispose();
-  // 使用透明阶段高 renderOrder 的 MeshBasicMaterial，确保穿透透明/实心面始终清晰不被冲淡
-  auxObj.object.material = new THREE.MeshBasicMaterial({
-    color: colorHex,
-    transparent: true,
-    opacity: 0.96,
-    depthTest: false,
-    depthWrite: false
-  });
-  auxObj.object.renderOrder = 22;
-}
-
-function buildDashedSegs(segs, dashLen, gapLen) {
-  const out = [];
-  for (const s of segs) {
-    const a = s.a instanceof THREE.Vector3 ? s.a : new THREE.Vector3(s.a.x, s.a.y, s.a.z);
-    const b = s.b instanceof THREE.Vector3 ? s.b : new THREE.Vector3(s.b.x, s.b.y, s.b.z);
-    const len = a.distanceTo(b);
-    if (len < 1e-5) continue;
-    const step = dashLen + gapLen;
-    const cnt = Math.max(2, Math.floor(len / step));
-    const unit = len / (cnt - gapLen / step);
-    const drawFrac = dashLen / step;
-    for (let k = 0; k < cnt; k++) {
-      const t0 = (k * unit) / len;
-      const t1 = k === cnt - 1 ? 1 : (k + drawFrac) * unit / len;
-      out.push({ a: a.clone().lerp(b, t0), b: a.clone().lerp(b, t1) });
-    }
-  }
-  return out;
-}
-
-function geoRadius(geo) {
-  const c = geoCenter(geo);
-  let r = 0;
-  for (const v of geo.vertices) r = Math.max(r, v.distanceTo(c));
-  return r || 1;
-}
+const TIP_COLOR = {P: 0xf6d38e, Q: 0xffa5ae};
 function styleEdgeRenderer(er) {
   if (er.object?.material) {
     er.object.material.color.setHex(EDGE_SOLID_COLOR);
@@ -211,26 +161,26 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
   const env = new THREE.Group();
   scene.add(env);
 
-  env.add(new THREE.HemisphereLight(0xffffff, 0x748db4, 0.8));
+  env.add(new THREE.HemisphereLight(0xffffff, 0xffffff, .66));
 
-  const keyLight = new THREE.DirectionalLight(0xfff3df, 0.75);
+  const keyLight = new THREE.DirectionalLight(0xffffff, .49);
   keyLight.position.set(5.5, 10, 6.5);
   keyLight.castShadow = false;
   keyLight.shadow.mapSize.set(1024, 1024);
   env.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x75f4c8, 0.18);
+  const rimLight = new THREE.DirectionalLight(0xffffff, .08);
   rimLight.position.set(-7, 5, -6);
   env.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.12);
+  const fillLight = new THREE.DirectionalLight(0xffffff, .08);
   fillLight.position.set(-4.5, 2.5, 6);
   env.add(fillLight);
 
   // 透视地网
   const grid = new THREE.GridHelper(26, 26, 0x4b718c, 0x35536e);
   grid.material.transparent = true;
-  grid.material.opacity = 0.32;
+  grid.material.opacity = .08;
   grid.position.y = -0.012;
   env.add(grid);
 
@@ -316,10 +266,10 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       ? { base: 0xffa63a, side: 0xff6b35, section: 0xffd166, top: 0xff9f43 }
       : FACE_COLORS;
 
-    const edgeOpacity = isCut ? partOpacity : 1;
+    
     const showDots = !isMultiNamed && !isCut && part.dots !== false && geo.vertices.length <= 24;
     const solid = Geo.makeSolid(geo, {
-      showDots,
+      showDots:false,
       colorMap,
       dotSize: part.dotSize || 0.031,
       opaque: !isTranslucent,
@@ -331,8 +281,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     const glass=single&&!isTranslucent&&geo.faces.length>=4&&geo.faces.every((f,i)=>
       f.type!=='section'&&normals[i].lengthSq()>.99&&geo.vertices.every(v=>normals[i].dot(v.clone().sub(centers[i]))<1e-5));
     solid.userData.faceMeshes.forEach((fm,i) => {
-      fm.material.roughness = 0.44;
-      fm.material.metalness = 0.08;
+      fm.material.roughness = .68;
+      fm.material.metalness = 0;
       fm.material.polygonOffset = true;
       fm.material.polygonOffsetFactor = 1.5;
       fm.material.polygonOffsetUnits = 1.5;
@@ -362,107 +312,17 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
         fm.add(rear);fm.rear=rear;
       }
       fm.restAlpha=fm.material.opacity;
+      fm.material.userData.surface=isCut?'section':fm.userData.type||'side';
     });
-    if (solid.userData.dots) {
-      const dots = solid.userData.dots;
-      dots.frustumCulled = false;
-      dots.renderOrder = 14;
-      dots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (dots.material) {
-        dots.material.userData.role='vertex';
-        dots.material.color.setHex(DOT_COLOR);
-        dots.material.emissive.setHex(0x661e10);
-        dots.material.emissiveIntensity = 0.06;
-        dots.material.transparent = true;
-        dots.material.opacity = edgeOpacity;
-        dots.material.depthTest = false;
-        dots.material.depthWrite = false;
-      }
-    }
     sub.add(solid);
-
-    const maxEdges = Math.max(180, (geo.edges?.length || 24) * 3);
-    const maxDashes = Math.max(900, (geo.edges?.length || 24) * 28);
-    const er = new Geo.EdgeRenderer(maxEdges, maxDashes, 120);
-    styleEdgeRenderer(er);
-    const tintRole=isCut?'section':part.tint===0xfb7185?'invalid':part.tint?'valid':null;
-    er.object.material.userData.role=tintRole||'edge';
-    er.dashObject.material.userData.role=tintRole||'hidden';
-    er.hiObject.material.userData.role=tintRole||'valid';
-    if(part.tint){er.object.material.color.setHex(part.tint);er.dashObject.material.color.setHex(part.tint);er.hiObject.material.color.setHex(part.tint)}
-    if (isCut) {
-      er.object.material.color.setHex(0xffd6a5);
-      er.object.material.emissive.setHex(0x9a3412);
-      er.dashObject.material.color.setHex(0xfb923c);
-    }
-    // 棱线统一进入透明叠层通道，按严格递增 renderOrder (9 < 10 < 11 < 14 < 22) 绘制，彻底避免面/棱/顶点通道交错闪烁
-    er.dashObject.renderOrder = 9;
-    er.object.renderOrder = 10;
-    er.hiObject.renderOrder = 11;
-    er.dashObject.material.transparent = true;
-    er.dashObject.material.opacity = 0.78 * edgeOpacity;
-    er.dashObject.material.depthTest = false;
-    er.dashObject.material.depthWrite = false;
-    er.object.material.transparent = true;
-    er.object.material.opacity = 0.98 * edgeOpacity;
-    er.object.material.depthTest = false;
-    er.object.material.depthWrite = false;
-    er.hiObject.material.transparent = true;
-    er.hiObject.material.opacity = edgeOpacity;
-    er.hiObject.material.depthTest = false;
-    er.hiObject.material.depthWrite = false;
-    sub.add(er.object, er.dashObject, er.hiObject);
-
-    const gRad = geoRadius(geo);
-    const auxRadius = Math.max(0.009, Math.min(0.015, gRad * 0.008));
-    const auxSegs = (part.aux || []).filter(s => !s.tip).map((s) => ({
-      a: s.a instanceof THREE.Vector3 ? s.a : new THREE.Vector3(s.a.x, s.a.y, s.a.z),
-      b: s.b instanceof THREE.Vector3 ? s.b : new THREE.Vector3(s.b.x, s.b.y, s.b.z)
-    }));
-    const aux2Dashed = buildDashedSegs(
-      part.aux2 || [],
-      Math.max(0.12, gRad * 0.085),
-      Math.max(0.08, gRad * 0.055)
-    );
-
-    const aux = new Geo.AuxRenderer(Math.max(40, auxSegs.length * 2 + 12), AUX_COLOR);
-    const aux2 = new Geo.AuxRenderer(Math.max(80, aux2Dashed.length * 2 + 24), AUX2_COLOR);
-    styleAuxRenderer(aux, AUX_COLOR);
-    styleAuxRenderer(aux2, AUX2_COLOR);
-    aux.object.material.userData.role='helper';aux2.object.material.userData.role='projection';
-    sub.add(aux.object, aux2.object);
-
-    if (auxSegs.length) aux.set(auxSegs, auxRadius);
-    if (aux2Dashed.length) aux2.set(aux2Dashed, auxRadius * 0.92);
-
-    // Keep the last dash flush with the exact shared endpoint. Draw caps
-    // after all transparent guides, independent of camera depth sorting.
-    for (const tip of ['P', 'Q']) {
-      const rays = part.aux?.filter(s => s.tip === tip);
-      if (!rays?.length) continue;
-      const color = new THREE.Color(TIP_COLOR[tip]).convertSRGBToLinear();
-      const dashes = buildDashedSegs(rays, 0.09, 0.055);
-      const guides = new Geo.AuxRenderer(dashes.length, color);
-      styleAuxRenderer(guides, color);
-      guides.object.renderOrder = tip === 'P' ? 20 : 21;
-      guides.set(dashes, 0.009);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 24, 16),
-        new THREE.MeshBasicMaterial({color, transparent:true, opacity:1, depthTest:false, depthWrite:false}));
-      cap.position.copy(rays[0].b);
-      cap.renderOrder = tip === 'P' ? 24 : 25;
-      cap.name = tip;guides.object.material.userData.role=cap.material.userData.role=tip;
-      sub.add(guides.object, cap);
-    }
     contentGroup.add(sub);
 
     const entry = {
-      spec: part,
+      showDots,glass,spec: part,
       sub,
       geo,
       solid,
-      er,
-      aux,
-      aux2,
+
       vis: null,
       vertBack: null,
       dotScales: null,
@@ -514,7 +374,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       fm.material.color.copy(on ? new THREE.Color(entry.spec.tint??HI_FACE_COLOR) : fm.userData.baseColor);
       fm.material.emissive.setHex(on ? HI_FACE_EMISSIVE : 0x000000);
       const picked=fm.userData.partId===pickedPart&&fm.userData.faceId===pickedFaceIndex;
-      fm.material.emissiveIntensity = on ? .42 : 0;
+      fm.material.emissiveIntensity = 0;fm.selected=on||picked;
       if(fm.rear){
         fm.rear.material.color.copy(fm.material.color);
         fm.rear.material.emissive.copy(fm.material.emissive);
@@ -698,7 +558,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     const padW = builtParts.length >= 3 ? 1.44 : 1.56;
     const distH = (halfH * padH) / tanHalf;
     const distW = (halfW * padW) / (tanHalf * aspect);
-    const radius = Math.max(2.6, Math.min(26, Math.max(distH, distW) + depth * 0.35));
+    const radius = Math.max(2.6, Math.min(26, Math.max(distH, distW, size.y*.83/tanHalf) + depth * 0.35));
 
     controls.state.tTarget.copy(center);
     controls.state.tRadius = radius;
@@ -719,6 +579,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       controls.state.tPhi = Math.PI * 0.34;
       return;
     }
+    const angles={'pyr-q4':[-.62,1.1],'fru-q3':[1.05,1.06],'pyr-q5':[.39,1.1],'app-q2':[.42,1.07],'fru-q5':[.95,.85]}
+    if(angles[id]){[controls.state.tTheta,controls.state.tPhi]=angles[id];return}
     const view = frame.lesson?.model?.view;
     if (kind === 'solution' && Array.isArray(view) && view.length >= 5) {
       controls.state.tPhi = view[3];
@@ -757,13 +619,14 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     if (kind !== 'quiz' && Array.isArray(frame.parts)) {
       frame.parts.forEach((part) => {
         if (part.geo) {
-          builtParts.push(buildPolyPart(part, isMultiNamed, frame.parts.length===1&&!isMultiNamed&&!['solution','frustumCut'].includes(kind)));
+          builtParts.push(buildPolyPart(part, isMultiNamed, frame.parts.length===1&&!isMultiNamed&&kind!=='frustumCut'));
         } else if (part.revolution) {
           builtParts.push(buildRevPart(part));
         }
       });
     }
 
+    scene.userData.parts=builtParts;
     rebuildLabels(frame);
 
     if (lessonChanged) {
@@ -905,10 +768,6 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       const centers = entry.solid.userData.centers;
       const vis = Geo.computeVisibility(entry.geo, camera, normals, centers, entry.sub.position, entry.vis);
       entry.vis = vis;
-      const worldPerPixel=2*Math.max(.01,-entry.center.clone().applyMatrix4(entry.sub.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z)/(h*camera.projectionMatrix.elements[5]);
-      const edgeR=Math.max(.76*worldPerPixel, Math.min(worldPerPixel, builtParts.length>=3 ? .011 : .013));
-      entry.er.update(entry.geo.edges, entry.geo.vertices, vis, edgeR, entry.hiEdges);
-
       // 与滞回棱线严格同步的顶点前后判定（避免棱线仍为实线时端点小球提前频闪消失）
       const vCount = entry.geo.vertices.length;
       const hasVisibleEdge = new Uint8Array(vCount);
@@ -983,8 +842,9 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       return { front, back };
     });
 
-    if (!labelsVisible || !labelNodes.length) return;
+    if (!labelsVisible || !labelNodes.length){scene.userData.labels=[];return}
 
+    scene.userData.labels=labelItems;
     const isCompact = w < 520;
     const wpp = (2 * controls.state.radius * Math.tan((camera.fov * Math.PI / 180) / 2)) / Math.max(1, h);
     const outDist = Math.max(0.14, (isCompact ? 16 : 22) * wpp);
@@ -995,8 +855,12 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     builtParts.forEach((entry) => {
       if (entry.isRev || !entry.geo || !entry.vis) return;
       const pos = entry.sub.position;
+      for(const {a,b} of [...entry.spec.aux,...entry.spec.aux2]){
+        const u=Geo.project(a.clone().add(pos),camera,w,h),v=Geo.project(b.clone().add(pos),camera,w,h)
+        frontSegs.push({ax:u.x,ay:u.y,bx:v.x,by:v.y})
+      }
       entry.geo.edges.forEach((e, ei) => {
-        if (!entry.vis[ei] || e.type === 'ghost') return;
+        if (e.type === 'ghost') return;
         const va = entry.geo.vertices[e.a];
         const vb = entry.geo.vertices[e.b];
         if (!va || !vb) return;
@@ -1054,7 +918,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     // 背面标签平滑二次衰减避让前景棱线（无临界阶跃跳变）
     const edgeClear = isCompact ? 13 : 16;
     for (const lb of placedVLabels) {
-      if (!lb.isBack) continue;
+      if (!lb.isBack && !lb.item.localPoint) continue;
       for (const sg of frontSegs) {
         const vx = sg.bx - sg.ax, vy = sg.by - sg.ay;
         const len2 = vx * vx + vy * vy;
@@ -1128,6 +992,22 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       if (!moved) break;
     }
 
+    // Keep foot labels outside the angle and both of its arms.
+    for(const lb of placedVLabels){
+      if(lb.item.tip||!lb.item.localPoint&&!lb.isBack)continue
+      let best=Infinity
+      for(const r of [24,34,42])for(let j=0;j<16;j++){
+        const x=lb.ax+r*Math.cos(j*Math.PI/8),y=lb.ay+r*Math.sin(j*Math.PI/8)
+        if(x<sideSafe||x>w-sideSafe||y<topSafe||y>h-botSafe)continue
+        let score=r
+        for(const other of placedVLabels)if(other!==lb&&Math.abs(other.x-x)<minW&&Math.abs(other.y-y)<minH)score+=90
+        for(const {ax,ay,bx,by} of frontSegs){
+          const u=bx-ax,v=by-ay,t=Math.max(0,Math.min(1,((x-ax)*u+(y-ay)*v)/(u*u+v*v||1)))
+          score+=8*Math.max(0,16-Math.hypot(x-ax-t*u,y-ay-t*v))
+        }
+        if(score<best){best=score;lb.x=x;lb.y=y}
+      }
+    }
     // 对避让偏移量 (ox, oy) 做帧率无关时间平滑，锚点 (ax, ay) 零延迟紧跟 3D 顶点
     const smoothAlpha = dt > 0 ? (1 - Math.exp(-15 * dt)) : 1;
     for (const lb of placedVLabels) {
@@ -1143,8 +1023,9 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       const fx = Math.max(sideSafe, Math.min(w - sideSafe, lb.ax + lb.item._ox));
       const fy = Math.max(topSafe, Math.min(h - botSafe, lb.ay + lb.item._oy));
 
+      lb.item.screen=[fx,fy]
       lb.el.style.display = 'block';
-      lb.el.style.opacity = lb.entry.opacity != null && lb.entry.opacity < 0.99 ? String(lb.entry.opacity.toFixed(2)) : '';
+      lb.el.style.opacity = '1';
       lb.el.style.transform = `translate(-50%,-50%) translate(${fx.toFixed(1)}px,${fy.toFixed(1)}px)`;
       lb.el.classList.toggle('back', lb.isBack);
     }

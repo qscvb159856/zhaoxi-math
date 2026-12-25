@@ -192,7 +192,7 @@
  function three(renderer,scene,camera){
   const canvas=renderer.domElement
   function draw(id){
-   if(id==='dark')return renderer.render(scene,camera)
+   if(id==='dark')return window.zxProof(renderer,scene,camera,id)
    const changed=new Map(),emission=new Map(),lights=[],opacity=[],p=themes[id]
    const bg=renderer.getClearColor(new THREE.Color()).clone(),alpha=renderer.getClearAlpha()
    try{
@@ -200,9 +200,9 @@
     scene.traverseVisible(o=>{
      if(o.isLight){lights.push([o,o.intensity]);o.intensity*=o.isHemisphereLight?1.13:.9}
      if(!o.material)return
-     if(o.type==='GridHelper'||o.isGridHelper){opacity.push([o.material,o.material.opacity]);o.material.opacity=.14;return}
+     if(o.type==='GridHelper'||o.isGridHelper){opacity.push([o.material,o.material.opacity]);o.material.opacity=.08;return}
      for(const m of [].concat(o.material)){
-      if(!m?.color||changed.has(m))continue
+      if(m?.userData?.surface||o.parent?.userData?.kind&&o.parent.userData.edgeRenderer||!m?.color||changed.has(m))continue
       const c='#'+m.color.getHexString()
       changed.set(m,m.color.clone())
       const k=role(c)
@@ -222,7 +222,7 @@
       else if(accent&&!m.map)m.color.lerp(new THREE.Color(accent),.36)
      }
     })
-    renderer.render(scene,camera)
+    window.zxProof(renderer,scene,camera,id)
    }finally{
     for(const [m,c] of changed)m.color.copy(c)
     for(const [m,c] of emission)m.emissive.copy(c)
@@ -272,11 +272,11 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#080F18" />
-  <script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>空间几何体中的旋转体 · 3D 动态几何实验室</title>
+  <script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>空间几何体中的多面体 · 3D 动态几何实验室</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="vendor/katex/katex.min.css?v=20261223-r1" />
   <link rel="stylesheet" href="styles/theme.css?v=20261223-r1" />
-<link rel="stylesheet" href="styles/desk.css?v=tap54"><link rel="stylesheet" href="styles/rev.css"><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
+<link rel="stylesheet" href="styles/desk.css?v=ex55"><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
 html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
 html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
 html:is([data-theme=paper],[data-theme=sky]) :is(#sheet,#content) img{filter:none!important;mix-blend-mode:normal!important}
@@ -309,7 +309,231 @@ html[data-theme] #stagewrap .vlabel.back{border-style:dashed;opacity:.85}
 html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!important}
 html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
 
-</style></head>
+</style><script>// Draw projected ink in CSS pixels, including during themed image capture.
+window.zxProof=(()=>{
+ const palettes={
+  dark:['84c9c1','ceb58b','799dca','e39a86','e1edf8','bdd1e5','e1b2f1','86daef','f6d38e','ffa5ae',.36,.24,.30,.48],
+  paper:['9ccdc2','ddc39d','a1b8cf','da9983','293a49','455767','753e87','155d80','905009','ad354a',.42,.30,.36,.50],
+  sky:['9dcec9','dcc6a2','97b9d8','de9d8a','19344c','385571','713f94','095987','92520a','ae3045',.42,.28,.35,.48]
+ }
+ const layers=new WeakMap()
+ function layer(renderer){
+  if(layers.has(renderer))return layers.get(renderer)
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  const texture=new THREE.CanvasTexture(canvas),world=new THREE.Scene(),cam=new THREE.OrthographicCamera(-1,1,1,-1,0,2)
+  texture.encoding=renderer.outputEncoding;texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter
+  cam.position.z=1
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}))
+  world.add(quad)
+  const value={canvas,ctx,texture,world,cam};layers.set(renderer,value);return value
+ }
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+ const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
+ return function render(renderer,scene,camera,id){
+  const parts=(scene.userData.parts||[]).filter(e=>e.geo),rev=scene.userData.curves
+  const rounds=[]
+  if(!rev)scene.traverseVisible(o=>{if(o.userData.roundBody)rounds.push(o)})
+  if(!parts.length&&!rev&&!rounds.length)return renderer.render(scene,camera)
+  const dark=id==='dark',pal=palettes[id],tone=i=>'#'+pal[i],halo=dark?'#101e30':'#fff'
+  for(const e of parts)for(const m of e.solid.userData.faceMeshes){
+   const k=({top:0,base:1,section:3})[m.material.userData.surface]??2
+   for(const face of [m,m.rear])if(face){
+    const mat=face.material
+    mat.color.set(tone(m.selected?3:k)).convertSRGBToLinear()
+    mat.emissive?.setHex(0)
+    if(e.glass){
+     mat.transparent=true;mat.depthWrite=false
+     mat.opacity=m.selected?.54:pal[10+k]
+    }else if(mat.opacity===1)mat.color.lerp(new THREE.Color(halo).convertSRGBToLinear(),dark?.69:.45)
+   }
+  }
+  renderer.render(scene,camera)
+  const gl=renderer.domElement,w=gl.clientWidth,h=gl.clientHeight
+  if(!w||!h)return
+  const cache=layer(renderer),{canvas,ctx:c,texture,world,cam}=cache
+  const key=[id,w,h,gl.width,gl.height,...camera.matrixWorld.elements,...camera.projectionMatrix.elements,
+   ...parts.map(e=>e.hiEdges?.join()),...(scene.userData.labels||[]).flatMap(t=>t.screen?.map(n=>Math.round(n)))].join(',')
+  const composite=()=>{
+   const clear=renderer.autoClear
+   try{renderer.autoClear=false;renderer.render(world,cam)}finally{renderer.autoClear=clear}
+  }
+  if(!rev&&cache.parts===scene.userData.parts&&cache.key===key)return composite()
+  cache.parts=scene.userData.parts;cache.key=key
+  if(canvas.width!==gl.width||canvas.height!==gl.height){texture.dispose();canvas.width=gl.width;canvas.height=gl.height}
+  c.setTransform(gl.width/w,0,0,gl.height/h,0,0);c.clearRect(0,0,w,h)
+  const project=v=>{const p=v.clone().project(camera);return [(p.x+1)*w/2,(1-p.y)*h/2]}
+  const segments=[],labels=[],dots=[],symbols=[],diagnostics=[],insets=[]
+  function stroke(ps,color,width,alpha=1,dash=0,border=false){
+   if(ps.length<2)return
+   c.beginPath();c.moveTo(...ps[0]);for(let i=1;i<ps.length;i++)c.lineTo(...ps[i])
+   c.lineJoin='round';c.lineCap=dash?'butt':'round'
+   c.setLineDash([])
+   if(dash){
+    const len=ps.slice(1).reduce((s,p,i)=>s+distance(p,ps[i]),0)
+    const gaps=Math.max(1,Math.round((len-dash)/(dash+4)))
+    if(len>8)c.setLineDash([(len-4*gaps)/(gaps+1),4])
+   }
+   if(border){c.globalAlpha=.94;c.lineWidth=width+2.6;c.strokeStyle=halo;c.stroke()}
+   c.globalAlpha=alpha;c.strokeStyle=color;c.lineWidth=width;c.stroke();c.globalAlpha=1;c.setLineDash([])
+  }
+  function dot(p,color,r){
+   c.beginPath();c.arc(...p,r,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle=halo;c.lineWidth=1.5;c.stroke()
+  }
+  if(rev)rev(project,stroke,id)
+  for(const body of rounds){
+   const {botR,topR,h,y0}=body.userData.roundBody
+   const eye=body.worldToLocal(camera.position.clone()),az=Math.atan2(eye.z,eye.x)
+   const ratio=(botR-(botR-topR)*(eye.y-y0)/h)/Math.max(1e-8,Math.hypot(eye.x,eye.z))
+   const half=Math.acos(Math.max(-1,Math.min(1,ratio)))
+   const pt=(r,y,t)=>project(body.localToWorld(new THREE.Vector3(r*Math.cos(t),y,r*Math.sin(t))))
+   for(const [r,y,front] of [[botR,y0,eye.y<y0],[topR,y0+h,eye.y>y0+h]]){
+    if(!r)continue
+    for(const [a,b,back] of [[az-half,az+half,false],[az+half,az+Math.PI*2-half,!front]]){
+     if(b-a<1e-6)continue
+     stroke(Array.from({length:81},(_,j)=>pt(r,y,a+(b-a)*j/80)),tone(back?5:4),back?1.8:2.2,.97,back?6:0,true)
+    }
+   }
+   if(Math.abs(ratio)<1)for(const t of [az-half,az+half])stroke([pt(botR,y0,t),pt(topR,y0+h,t)],tone(4),2.2,.97,0,true)
+  }
+  const blockers=parts.flatMap(e=>e.solid.userData.faceMeshes),ray=new THREE.Raycaster()
+  for(const e of parts){
+   const {geo,spec,sub}=e,v=geo.vertices,world=a=>a.clone().applyMatrix4(sub.matrixWorld),xy=a=>project(world(a))
+   const aux=[...(spec.aux||[]),...(spec.aux2||[])],hidden=new Set()
+   for(const patch of spec.patches||[]){
+    c.beginPath();patch.forEach(a=>c.lineTo(...xy(a)));c.closePath();c.globalAlpha=.38;c.fillStyle=tone(3);c.fill();c.globalAlpha=1
+   }
+   for(const [i,edge] of geo.edges.entries()){
+    const a=v[edge.a],b=v[edge.b],u=xy(a),z=xy(b),len=distance(u,z)
+    const matches=aux.find(l=>l.a.distanceToSquared(a)+l.b.distanceToSquared(b)<1e-10||l.b.distanceToSquared(a)+l.a.distanceToSquared(b)<1e-10)
+    if(matches){if(!e.vis?.[i]||edge.type==="ghost")hidden.add(matches);continue}
+    const hi=e.hiEdges?.includes(edge.type)||edge.type==='section'
+    const split=parts.length>1||geo.faces.some(f=>f.type==='section')
+    const count=split?Math.max(1,Math.ceil(len/3)):1
+    let start=0,last
+    const flush=end=>{
+     const x=mix(u,z,start),y=mix(u,z,end),dash=last?0:6
+     const color=tone(hi?(spec.tint===0xfb7185?9:8):last?4:5)
+     segments.push([hi?2:last?1:0,[x,y],color,hi?2.6:last?(dark?2.3:2.2):(dark?1.8:1.75),(e.opacity??1)*(last?.97:.94),dash,hi])
+     diagnostics.push({i,x,y,dash,hi})
+    }
+    for(let j=0;j<count;j++){
+     let visible=e.vis?.[i]&&edge.type!=='ghost'
+     if(split&&visible){
+      const p=mix(u,z,(j+.5)/count)
+      ray.setFromCamera({x:p[0]*2/w-1,y:1-p[1]*2/h},camera)
+      const ab=new THREE.Vector3()
+      ray.ray.distanceSqToSegment(world(a),world(b),ab)
+      ray.far=ab.distanceTo(ray.ray.origin)-1e-4
+      visible=!ray.intersectObjects(blockers,false).length
+     }
+     if(j&&visible!==last){flush(j/count);start=j/count}
+     last=visible
+    }
+    flush(1)
+   }
+   if(e.showDots)for(const a of v)if(!spec.marks?.some(m=>m.distanceToSquared(a)<1e-10))dots.push([xy(a),tone(4),3])
+   for(const a of spec.marks||[])dots.push([xy(a),tone(8),4.5])
+   for(const l of aux){
+    // A coincident edge uses the construction stroke only.
+    const x=xy(l.a),y=xy(l.b),d=l.tip||spec.aux2.includes(l)
+    const color=tone(l.tip==='Q'?9:l.tip?8:d?7:6)
+    segments.push([d?3:4,[x,y],color,d?2.2:2.6,d?.97:.99,d?8:hidden.has(l)?6:0,true])
+    if(l.text)labels.push([x,y,l.text,color])
+   }
+   for(const tip of ['P','Q']){
+    const l=aux.find(a=>a.tip===tip)
+    if(!l)continue
+    const p=xy(l.b),color=tone(tip==='P'?8:9),q=scene.userData.labels?.find(t=>t.tip&&t.text===tip)?.screen
+
+    const other=aux.find(a=>a.tip&&a.tip!==tip)
+    if(other&&distance(p,xy(other.b))<12){
+     const end=[p[0]+(tip==='P'?-12:12),p[1]-6]
+     segments.push([5,q?[p,end,q]:[p,end],color,1.7,1,0,true]);dots.push([end,color,4.5],[p,color,1.1])
+    }else {if(q)segments.push([5,[p,q],color,1.5,1,0,true]);dots.push([p,color,4.5])}
+   }
+   for(const {a,o,b,arc,detail} of spec.angles||[]){
+    const root=xy(o),x=a.clone().sub(o).normalize(),y=b.clone().sub(o).normalize()
+    if(detail){
+     const p=xy(a),q=xy(b),u=distance(root,p),v=distance(root,q)
+     const sine=Math.abs((p[0]-root[0])*(q[1]-root[1])-(p[1]-root[1])*(q[0]-root[0]))/(u*v||1)
+     if(sine<.24||Math.min(u,v)<24){
+      const name=pt=>spec.labels.find(l=>(l.p?new THREE.Vector3(...l.p):e.geo.vertices[l.i])?.distanceToSquared(pt)<1e-9)?.t
+      if([o,a,b].every(name))insets.push([name(o),name(a),name(b),o.distanceTo(a),o.distanceTo(b)])
+     }
+    }
+    const size=arc?26:12
+    for(const dir of [x,y])dir.multiplyScalar(Math.min(size/Math.max(1e-6,distance(root,xy(o.clone().addScaledVector(dir,.01)))/.01),o.distanceTo(dir===x?a:b)*.42))
+    const at=(u,v)=>xy(o.clone().addScaledVector(x,u).addScaledVector(y,v))
+    const path=arc?Array.from({length:17},(_,j)=>{const t=j/16*Math.PI/3;return at(Math.sin(Math.PI/3-t)/Math.sin(Math.PI/3),Math.sin(t)/Math.sin(Math.PI/3))}):[at(1,0),at(1,1),at(0,1)]
+    symbols.push(path)
+    if(arc)labels.push([path[0],path.at(-1),'60°',tone(6)])
+   }
+   for(const [a,b] of spec.ticks||[]){
+    const x=xy(a),y=xy(b),m=mix(x,y,.5),r=5/Math.max(distance(x,y),1),dx=(y[1]-x[1])*r,dy=(x[0]-y[0])*r
+    symbols.push([[m[0]-dx,m[1]-dy],[m[0]+dx,m[1]+dy]])
+   }
+  }
+  gl.zxSegments=diagnostics
+  // Clip the helper, never shift a vertex or redraw a hidden edge over a
+  // visible one. With near-parallel projection the halo can hide many dashes.
+  function drawSegment([order,path,...args]){
+   if(order<2||order>4||path.length!==2)return stroke(path,...args)
+   const [a,b]=path,length=distance(a,b)
+   if(length<1e-5)return
+   const dx=(b[0]-a[0])/length,dy=(b[1]-a[1])/length
+   let clipped=false
+   for(const {x,y,dash} of diagnostics){
+    const n=distance(x,y)
+    if(n<1e-5||order===2&&dash)continue
+    const ux=(y[0]-x[0])/n,uy=(y[1]-x[1])/n
+    if(Math.abs(dx*uy-dy*ux)>.16)continue
+    const along=p=>(p[0]-x[0])*ux+(p[1]-x[1])*uy
+    const off=p=>(p[0]-x[0])*uy-(p[1]-x[1])*ux
+    const lo=Math.max(0,Math.min(along(a),along(b))),hi=Math.min(n,Math.max(along(a),along(b)))
+    if(hi-lo<5)continue
+    const at=t=>off(a)+(off(b)-off(a))*(t-along(a))/(along(b)-along(a))
+    const q=at(lo),r=at(hi)
+    // A truly coincident construction is the only readable stroke here.
+    if(dash&&Math.max(Math.abs(q),Math.abs(r))<1e-5)continue
+    if(Math.min(q,r)>5||Math.max(q,r)<-5)continue
+    if(!clipped){c.save();clipped=true}
+    const pad=dash?2.65:1.7
+    c.beginPath();c.rect(0,0,w,h)
+    c.moveTo(x[0]-uy*pad,x[1]+ux*pad);c.lineTo(y[0]-uy*pad,y[1]+ux*pad)
+    c.lineTo(y[0]+uy*pad,y[1]-ux*pad);c.lineTo(x[0]+uy*pad,x[1]-ux*pad)
+    c.closePath();c.clip('evenodd')
+   }
+   stroke(path,...args)
+   if(clipped)c.restore()
+  }
+  segments.sort((a,b)=>a[0]-b[0]).forEach(drawSegment)
+  for(const path of symbols)stroke(path,tone(4),2,1,0,true)
+  for(const args of dots)dot(...args)
+  c.font='bold 15px Arial';c.textAlign='center';c.textBaseline='middle'
+  const used=(scene.userData.labels||[]).map(t=>t.screen).filter(Boolean)
+  for(const [a,b,text,color] of labels){
+   const len=Math.max(distance(a,b),1),r=c.measureText(text).width/2
+   let best=Infinity,p
+   for(const t of [.5,.35,.65])for(const offset of [14,-14,24,-24,34,-34]){
+    const m=mix(a,b,t),q=[m[0]+(a[1]-b[1])*offset/len,m[1]+(b[0]-a[0])*offset/len]
+    const cost=Math.abs(offset)+used.filter(u=>Math.abs(q[0]-u[0])<r+17&&Math.abs(q[1]-u[1])<23).length*100+
+     segments.filter(([, [u,v]])=>distance(q,mix(u,v,Math.max(0,Math.min(1,((q[0]-u[0])*(v[0]-u[0])+(q[1]-u[1])*(v[1]-u[1]))/(distance(u,v)**2||1)))))<11).length*25
+    if(cost<best){best=cost;p=q}
+   }
+   used.push(p);c.lineWidth=4;c.strokeStyle=halo;c.strokeText(text,...p);c.fillStyle=color;c.fillText(text,...p)
+  }
+  if(insets.length&&w>280&&h>270){
+   const [o,a,b,da,db]=insets[0],scale=72/Math.max(da,db)
+   const x=34,y=h-78,p=[x,y],q=[x+da*scale,y],r=[x,y-db*scale]
+   c.fillStyle=halo;c.globalAlpha=.95;c.fillRect(x-26,y-98,140,124);c.globalAlpha=1
+   stroke([p,q,r,p],tone(6),2.3);stroke([[x+9,y],[x+9,y-9],[x,y-9]],tone(4),1.8)
+   c.fillStyle=tone(4);c.fillText(o,x-10,y+10);c.fillText(a,q[0]+10,y+9);c.fillText(b,x-10,r[1]-6)
+  }
+  texture.needsUpdate=true
+  composite()
+ }
+})()
+</script><style>html[data-theme=paper] #stagewrap .vlabel[data-tip=P]{color:#905009!important}html[data-theme=paper] #stagewrap .vlabel[data-tip=Q]{color:#ad354a!important}html[data-theme=sky] #stagewrap .vlabel[data-tip=P]{color:#92520a!important}html[data-theme=sky] #stagewrap .vlabel[data-tip=Q]{color:#ae3045!important}</style></head>
 <body>
   <header class="topbar" role="banner">
     <div class="brand">
@@ -322,7 +546,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
         </svg>
       </div>
       <div class="brandtxt">
-        <h1>空间几何体中的旋转体</h1>
+        <h1>空间几何体中的多面体</h1>
         <p>高中数学 · 3D 动态几何实验室</p>
       </div>
     </div>
@@ -342,7 +566,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
         <span>高亮</span>
       </button>
       <button class="tbtn on" id="btn-labels" type="button" title="显示/隐藏顶点与名称标注">
-        <span>要素标注</span>
+        <span>顶点标注</span>
       </button>
       <button class="tbtn on" id="btn-spin" type="button" title="自动旋转开关">
         <span>自动旋转</span>
@@ -360,7 +584,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
   <div class="shell">
     <aside class="sidebar liquid-glass" id="sidebar" aria-label="课程目录">
       <div class="sidehead">
-        <span class="sidetitle">课程目录 <em id="sidecount">59 页</em></span>
+        <span class="sidetitle">课程目录 <em id="sidecount">51 页</em></span>
         <div class="sideact">
           <button class="sidereset" id="btn-order-reset" type="button" title="恢复默认顺序">↺ 复原顺序</button>
           <button class="sideclose" id="btn-dir-close" type="button" title="收起目录" aria-label="收起目录">×</button>
@@ -376,7 +600,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
       <section class="panel" id="panel">
         <div class="panelhead" id="panelhead">
           <span class="chapchip" id="chaptertag">导论</span>
-          <h2 id="ltitle">空间几何体中的旋转体</h2>
+          <h2 id="ltitle">空间几何体中的多面体</h2>
           <p id="lsubtitle" class="sub"></p>
         </div>
         <div class="panelbody" id="content"></div><div id="paper"></div>
@@ -440,7 +664,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
     <div id="modes"><button data-mode="guide">内置板书</button><button data-mode="black">自由黑板</button><button data-mode="note">自由批注</button></div><nav id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></nav><button id="exportBtn">导出 PDF</button><div class="progress" id="progress-track" title="点击快速跳转进度">
       <div class="progressbar" id="progressbar"></div>
     </div>
-    <span class="pagenum" id="pagenum">1 / 59</span>
+    <span class="pagenum" id="pagenum">1 / 51</span>
     <button class="nav primary" id="btn-next" type="button">下一页 ›</button>
   </footer><dialog id="pdfBox"><h2>导出课堂板书</h2>
 <p id="scopeInfo"></p><label><input type="radio" name="scope" value="used" checked>本次有板书的页</label>
@@ -454,11 +678,6 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
   <script src="vendor/three.min.js?v=20261223-r1"></script>
   <script src="vendor/katex/katex.min.js?v=20261223-r1"></script>
   <script src="vendor/katex/auto-render.min.js?v=20261223-r1"></script>
-<script src="core/data.js"></script>
-<script src="src/ui.js"></script>
-<script src="src/rotationControl.js"></script>
-<script src="src/handout.js"></script>
-<script src="src/desk.js"></script>
-<script src="src/renderer3d.js"></script>
-<script src="src/main.js"></script>
-</body></html>
+  <script type="module" src="src/main.js?v=ex55"></script>
+</body>
+</html>

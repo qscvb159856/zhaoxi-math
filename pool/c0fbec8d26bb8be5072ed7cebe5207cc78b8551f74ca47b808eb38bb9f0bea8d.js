@@ -57,7 +57,8 @@ function capture(page){
    if(el.localName==='path')path=new window.zxPath(el.getAttribute('d'))
    if(el.localName==='circle'){path=new window.zxPath();path.arc(val('cx'),val('cy'),val('r'),0,T)}
    if(el.localName==='line'){path=new window.zxPath();path.moveTo(val('x1'),val('y1'));path.lineTo(val('x2'),val('y2'))}
-   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily,el.closest('.katex')?'math':null)
+   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,(el.closest('.katex'))?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily,el.closest('.katex')?'math':null,
+    {diagram:!!el.closest('.geo-svg'),dash:s.strokeDasharray==='none'?[]:s.strokeDasharray.split(/[,\s]+/).map(parseFloat),offset:parseFloat(s.strokeDashoffset)||0,cap:s.strokeLinecap,alpha:parseFloat(s.strokeOpacity)})
   }
  }
 
@@ -119,7 +120,8 @@ function capture(page){
  if(zxMedia.recording||hasMarks(inkKey()))op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
  frames.set(page,{ops,W,H,mode,ink:hasMarks(inkKey()),note:mode==='note',steps:includeSteps&&!!content.querySelector('.solstep.revealed'),left:base.x,top:base.y})
 }
-async function composite(frame,include){
+async function composite(frame,include,lossless=false,ink=null){
+ const lines=[],inkChecks=new Map();let enlargement=false
  const {ops,W,H,left,top}=frame
  const canvas=document.createElement('canvas'),ratio=min(2.5,3200/max(W,H))
  const w=canvas.width=Math.round(max(W,H)*ratio),h=canvas.height=Math.round(H*ratio)
@@ -155,10 +157,64 @@ async function composite(frame,include){
    if(halo){c.strokeStyle=zxTheme.light?'#fff':'#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
    c.fillText(str,x,baseline,width);c.restore()
   },
-  svg(bounds,m,path,fill,stroke,width,str,x,y,font){
+  svg(bounds,m,path,fill,stroke,width,str,x,y,font,kind,style){
+   const commands=path?.ops
    c.save();clipBox(...bounds);c.transform(...m)
    c.fillStyle=fill;c.strokeStyle=stroke;c.lineWidth=width
-   if(path){path=window.zxPath.build(path);if(fill!=='none')c.fill(path);if(stroke!=='none')c.stroke(path)}
+   if(path){path=window.zxPath.build(path);if(fill!=='none')c.fill(path);if(stroke!=='none'){
+    if(style){
+     c.setLineDash(style.dash);c.lineDashOffset=style.offset;c.lineCap=style.cap;c.globalAlpha*=style.alpha
+     if(style.diagram){
+      // At 1024 CSS px across A4 landscape, 1.12px leaves room for print margins.
+      const t=c.getTransform()
+      const unit=Math.hypot(t.a,t.b)*1024/w
+      if(unit>0)c.lineWidth=max(width,(style.dash.length?1.30:1.12)/unit)
+      if(style.dash.length){
+       c.strokeStyle=zxTheme.light?(style.alpha<1?'#004460':'#162f45'):(style.alpha<1?'#92efe1':'#d2e5f7')
+       if(zxTheme.light&&unit<.62)c.strokeStyle=style.alpha<1?'#03101a':'#091828'
+       const [on,off]=style.dash
+       // Keep the original period. At small print scales
+       // the two round caps otherwise consume the entire white interval.
+       if(unit>0&&style.dash.length===2&&style.cap==='round'){
+        const clearance=zxTheme.light?2.10:2.35
+        const trim=min(on*.93,max(0,clearance/unit+c.lineWidth-off))
+        c.setLineDash([on-trim,off+trim])
+        // Avoid deleting a last partial pulse. For dark paper the luminous
+        // round caps stay aligned with the start of the source interval.
+        if(zxTheme.light&&style.offset===0&&commands?.length===2&&commands[1][0]==='lineTo'){
+         const [[,[ax,ay]],[,[bx,by]]]=commands
+         const tail=Math.hypot(bx-ax,by-ay)%(on+off)
+         if(tail>trim/2)c.lineDashOffset=-trim/2
+        }
+       }
+       if(ink&&commands?.length===2&&commands[0][0]==='moveTo'&&commands[1][0]==='lineTo'){
+        const points=commands.map(([,p])=>new DOMPoint(...p).matrixTransform(t))
+        const [bx,by,bw,bh]=bounds
+        const inside=commands.every(([,p])=>{
+         const q=new DOMPoint(...p).matrixTransform(new DOMMatrix(m))
+         return q.x>=bx&&q.x<=bx+bw&&q.y>=by&&q.y<=by+bh
+        })
+        // Keep pen strokes on top. If the diagram has ink use the normal
+        // canvas painter's order instead of a PDF foreground path.
+        const key=bounds.join(',')
+        if(!enlargement&&!inkChecks.has(key)){
+         const pixels=ink.getContext('2d').getImageData((bx-left)*2,(by-top)*2,bw*2,bh*2).data
+         inkChecks.set(key,!pixels.some((v,i)=>i%4===3&&v))
+        }
+        const clear=enlargement||inkChecks.get(key)
+        if(clear&&inside&&points.every(q=>q.x>=0&&q.y>=0&&q.x<=w&&q.y<=h)){
+         const scale=Math.hypot(t.a,t.b)
+         lines.push({points:points.map(q=>[q.x,q.y+64]),width:c.lineWidth*scale,
+          color:c.strokeStyle,alpha:c.globalAlpha,cap:c.lineCap,
+          dash:c.getLineDash().map(x=>x*scale),offset:c.lineDashOffset*scale})
+         c.restore();return
+        }
+       }
+      }
+     }
+    }
+    c.stroke(path)
+   }}
    else{c.font=font;c.textAlign='center';c.fillText(str,x,y)}
    c.restore()
   },
@@ -190,12 +246,62 @@ async function composite(frame,include){
   else if(actions[name])actions[name](...args)
   else c[name](...args)
  }
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.96))
+ // Marked pages retain their exact ink transform. When a tall solution
+ // leaves a blank column beside it, replay the source SVG there at print size.
+ const drawing=ops.filter(([,name,args])=>name==='svg'&&args[11]?.diagram)
+ const panel=frame.panels?.[0]
+ if(drawing.length&&panel&&panel[4]<.62&&panel[0]<left+W*.1){
+  const [x,y,sw,sh]=drawing[0][2][0], [l,t,pw,ph,k]=panel
+  const room=pw*(1-k)-24,z=min(1,room/sw,(ph-62)/sh)
+  if(z>=.7&&z>k*1.35){
+   const dx=l+pw-12-(room+sw*z)/2,dy=t+48
+   c.save()
+   c.fillStyle=zxTheme.p.text||'#f1f6ff';c.font='bold 14px sans-serif';c.textAlign='center'
+   c.fillText('题图放大',dx+sw*z/2,dy-14)
+   c.translate(dx,dy);c.scale(z,z);c.translate(-x,-y)
+   enlargement=true
+   for(const [,,args] of drawing)actions.svg(...args)
+   c.restore()
+  }
+ }
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,lossless?'image/png':'image/jpeg',.96))
  if(!blob)throw Error('画布空间不足')
- return {w,h,blob}
+ return {w,h,blob,lines,printImage}
  }finally{canvas.width=canvas.height=0}
 }
-// PDF 1.4, one JPEG XObject per page. Count bytes, including binary streams.
+// Keep the same paths in browser print. The PNG underlay holds the page
+// and all handwriting, including any diagrams touched by the pen.
+async function printImage(canvas,lines){
+ if(!lines.length)return new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+ const {width:w,height:h}=canvas
+ const content=lines.map(l=>{
+  const [[x,y],[u,v]]=l.points
+  // Browser printing rasterizes SVG before fitting to A4. Account for
+  // both round caps, keeping the period and a nonzero pulse.
+  const [on,off]=l.dash,unit=w/1024
+  const trim=l.cap==='round'&&l.dash.length===2?Math.min(on*.95,Math.max(0,2.48*unit+l.width-off)):0
+  const dash=trim?[on-trim,off+trim]:l.dash
+  // Keep the trailing cap of translucent strokes fixed on light paper.
+  const offset=zxTheme.light&&l.alpha<1?l.offset-trim:l.offset
+  const color=zxTheme.light?'#010810':l.alpha<1?'#b8fff5':l.color
+  return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+color+'" stroke-width="'+l.width+'" stroke-linecap="'+l.cap+'" stroke-opacity="'+l.alpha+'" stroke-dasharray="'+dash.join(' ')+'" stroke-dashoffset="'+offset+'"/>'
+ }).join('')
+ return new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><image width="'+w+'" height="'+h+'" href="'+canvas.toDataURL()+'"/>',content,'</svg>'],{type:'image/svg+xml'})
+}
+// A vector layer for diagram dashes over the single page image.
+function diagramPDF(lines,w,h,W,H){
+ if(!lines?.length)return ''
+ const num=x=>String(+x.toFixed(5))
+ let s='q\n'+[W/w,0,0,-H/h,0,H].map(num).join(' ')+' cm\n'
+ for(const l of lines){
+  const [a,b]=l.points,period=l.dash.reduce((sum,v)=>sum+v,0)
+  const rgb=l.color.slice(1).match(/../g).map(hex=>num(parseInt(hex,16)/255))
+  s+='/A'+num(l.alpha)+' gs '+rgb.join(' ')+' RG '+num(l.width)+' w '+({butt:0,round:1,square:2})[l.cap]+' J '
+  s+='['+l.dash.map(num).join(' ')+'] '+num((l.offset%period+period)%period)+' d '
+  s+=a.map(num).join(' ')+' m '+b.map(num).join(' ')+' l S\n'
+ }
+ return s+'Q\n'
+}
 function makePDF(images){
  const parts=[],offsets=[0],enc=new TextEncoder()
  let size=0
@@ -205,8 +311,9 @@ function makePDF(images){
  obj(1,'<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
  obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>\nendobj\n')
  images.forEach(({w,h,blob,a4},i)=>{
-  const id=3+i*3,W=a4?595.276:1000,H=a4?841.89:Math.round(1000*h/w),cmd='q\n'+W+' 0 0 '+H+' 0 0 cm\n/P Do\nQ\n'
-  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /P '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>\nendobj\n')
+  const lines=images[i].lines||[],states=[...new Set(lines.map(l=>+l.alpha.toFixed(5)))].map(a=>'/A'+a+' << /Type /ExtGState /CA '+a+' >>').join(' ')
+  const id=3+i*3,W=a4?595.276:1000,H=a4?841.89:Math.round(1000*h/w),cmd='q\n'+W+' 0 0 '+H+' 0 0 cm\n/P Do\nQ\n'+diagramPDF(lines,w,h,images[i].a4?595.276:1000,H)
+  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /ExtGState << '+states+' >> /XObject << /P '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>\nendobj\n')
   obj(id+1,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream\nendobj\n')
   obj(id+2,'<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width '+w+' /Height '+h+' /Filter /DCTDecode /Length '+blob.size+' >>\nstream\n')
   push(blob);push('\nendstream\nendobj\n')
