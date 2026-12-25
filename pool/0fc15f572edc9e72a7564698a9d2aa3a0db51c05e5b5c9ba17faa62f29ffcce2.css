@@ -347,7 +347,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   text-decoration: line-through;
   opacity: 0.42;
 }
-.drag, .eye {
+.navitem .drag, .eye {
   flex: 0 0 auto;
   width: 22px;
   height: 22px;
@@ -360,12 +360,12 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   border-radius: 5px;
   transition: .15s;
 }
-.drag { cursor: grab; }
-.drag:active { cursor: grabbing; }
-.drag svg { width: 14px; height: 14px; fill: currentColor; }
+.navitem .drag { cursor: grab; }
+.navitem .drag:active { cursor: grabbing; }
+.navitem .drag svg { width: 14px; height: 14px; fill: currentColor; }
 .eye svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .eye svg .slash { display: none; }
-.drag:hover, .eye:hover { color: var(--cyan); background: var(--cyan-soft); }
+.navitem .drag:hover, .eye:hover { color: var(--cyan); background: var(--cyan-soft); }
 .eye.off { color: var(--coral); opacity: 0.95; }
 .eye.off svg .slash { display: block; }
 
@@ -462,25 +462,6 @@ body.navdragging, body.navdragging * { user-select: none !important; cursor: gra
   transition: background .16s;
   touch-action: none;
   z-index: 10;
-}
-.splitter::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 2px;
-  height: 44px;
-  border-radius: 99px;
-  background: var(--zx-edge,rgba(165, 180, 195, 0.35));
-  transition: background .16s, height .16s;
-}
-.splitter:hover, .splitter.drag {
-  background: var(--zx-mainSoft,rgba(117, 244, 200, 0.22));
-}
-.splitter:hover::after, .splitter.drag::after {
-  background: var(--cyan);
-  height: 60px;
 }
 .main.wide .splitter { display: none; }
 

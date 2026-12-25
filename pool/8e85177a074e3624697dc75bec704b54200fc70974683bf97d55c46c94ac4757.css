@@ -1,6 +1,6 @@
-main.zxTouch,main.zxTouch *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-user-drag:none}
-main.zxTouch :is(input,textarea,select,[contenteditable=true]),main.zxTap:not(.zxTouch) :is(#content,#sheet,#board,article,#quizbox) :not(button,svg,svg *){-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
-main.zxTap:not(.zxTouch) :is(#content,#sheet,#board,article,#quizbox){-webkit-user-select:text!important;user-select:text!important;cursor:text}
+body>:is(header,footer),body>:is(header,footer) *,#zxNotebook,#zxNotebook>div,#overlay,#paper,#slate,#ink,main[data-zx-touch],main[data-zx-touch] *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-user-drag:none}
+body :is(header,footer,main) :is(input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[contenteditable=true] *,a[href],output,[data-zx-copy]),main[data-zx-touch] :is(input,textarea,select,[contenteditable=true]),main.zxTap:not([data-zx-touch]) :is(#content,#sheet,#board,article,#quizbox) :not(button,svg,svg *){-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
+main.zxTap:not([data-zx-touch]) :is(#content,#sheet,#board,article,#quizbox){-webkit-user-select:text!important;user-select:text!important;cursor:text}
 main .zxGold,main button.zxGold{background:var(--zx-goldSoft,rgba(255,179,39,.36))!important;color:inherit;border-radius:4px;box-shadow:inset 0 -2px var(--zx-shadow,#ffc35388);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 main mark.zxGold{font:inherit;padding:0}
 body #pens{display:flex;position:relative;flex-wrap:nowrap;align-items:center;gap:5px;white-space:nowrap;width:auto}
@@ -8,10 +8,9 @@ body #pens>button{display:inline-flex;align-items:center;justify-content:center;
 body #pens #btn-hl svg{display:none}
 body #pens>button[aria-pressed=true],body #pens>button[aria-expanded=true]{background:var(--zx-gold,#ffca68)!important;border-color:var(--zx-gold,#ffda8d)!important;color:var(--zx-on,#291a03)!important;font-weight:700}
 body #pens button:disabled{opacity:.48}
-body #pens #zxTray:not([hidden]){display:flex;position:absolute;align-items:center;z-index:1000;bottom:calc(100% + 10px);right:0;gap:8px;background:var(--zx-card,#101d2c);padding:9px;border-radius:13px;border:1px solid var(--zx-edge,#3b536a);box-shadow:0 8px 24px var(--zx-shadow,#0008)}
-body header #pens #zxTray:not([hidden]){bottom:auto;top:calc(100% + 10px)}
+body #pens #zxTray:not([hidden]){display:flex;position:fixed;box-sizing:border-box;align-items:center;z-index:1000;overflow:auto;overscroll-behavior:contain;--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);gap:8px;background:var(--zx-card,#101d2c);padding:9px;border-radius:13px;border:1px solid var(--zx-edge,#3b536a);box-shadow:0 8px 24px var(--zx-shadow,#0008)}
 body #pens #zxTray button{white-space:nowrap;font-size:14px}
-body #pens #zxTray:not([hidden]){flex-wrap:wrap;width:min(635px,84vw)}
+body #pens #zxTray:not([hidden]){flex-wrap:wrap;width:650px;touch-action:pan-y}
 .atlasPDF{color:var(--zx-text,#ecf7ff);background:var(--zx-card,#101d2c);border:1px solid var(--zx-edge,#47617a);border-radius:18px;padding:24px}
 .atlasPDF select,.atlasPDF button,.zxDemo button{background:var(--zx-card,#17364a);color:var(--zx-text,#ecf7ff);border:1px solid var(--zx-blue,#466782);border-radius:9px;padding:7px 10px;font-size:15px;min-height:36px}
 .atlasPDF a,.zxDemo>button{color:var(--zx-gold,#ffca68)}
@@ -20,7 +19,6 @@ body #pens #zxTray:not([hidden]){flex-wrap:wrap;width:min(635px,84vw)}
 #triModes{font-size:14px;border-radius:8px;padding:8px;color:var(--zx-main,#75f4c8);background:var(--zx-card,#101d2c);border:1px solid var(--zx-edge,#355267)}
 #main[data-mode=black]>section#stage>*{visibility:hidden}
 #main[data-mode=black]>section#stage{background:radial-gradient(var(--zx-card,#24425a) 1px,transparent 1px) 0 0/24px 24px,var(--zx-card,#0c1623)}
-body footer #pens #zxTray:not([hidden]){max-width:53vw}
 #main #stage:has(.zxDemo.open){isolation:isolate}
 #main #stage:has(.zxDemo.open)>:not(.zxDemo){visibility:hidden}
 #main #stage:has(.zxDemo.open) #lens{visibility:hidden}
@@ -37,9 +35,12 @@ section#stage:has(>.zxFilter){grid-template-rows:auto minmax(180px,1fr) auto aut
 #main .zxDemo button[hidden]{display:none!important}
 .zxDemo div{display:flex;justify-content:center;gap:5px;padding:6px}
 .zxDemo input{flex:1;min-width:36px;accent-color:var(--zx-gold,#ffca68)}
-body #pens #colors{display:flex;gap:4px}
-body #pens #colors button{background:var(--tone);width:26px;height:26px;border-radius:50%;padding:0}
-body #pens #colors button[aria-pressed=true]{outline:2px solid white}
+body #pens{touch-action:manipulation}
+body #pens #zxTray #sizes:not([hidden]){display:flex;position:static}
+body #pens #colors{display:flex;gap:2px;flex:none;flex-wrap:wrap;max-width:100%}
+body #pens #zxTray #colors button{display:grid;place-items:center;background:transparent!important;width:44px!important;min-width:44px!important;height:44px!important;flex:none;border:0;outline-offset:-2px;padding:0!important}
+body #pens #zxTray #colors button::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--tone);box-shadow:0 0 0 1px var(--zx-shadow,#818ca5)}
+body #pens #zxTray #colors button[aria-pressed=true]::before{box-shadow:0 0 0 3px var(--zx-card,#101d2c),0 0 0 5px var(--tone)}
 body:has(#fig) main{position:relative}
 body:has(#fig) #overlay{position:absolute;inset:0;width:100%;height:100%;z-index:15;pointer-events:none;touch-action:none}
 body:has(#fig) #nib{position:absolute;pointer-events:none;border:1px solid white;border-radius:50%;transform:translate(-50%,-50%);z-index:16}
@@ -53,6 +54,15 @@ body:has(#fig) #nib{position:absolute;pointer-events:none;border:1px solid white
  body #pens #zxTray #sizes:not([hidden]){position:static;display:flex}
  body footer #count{font-size:13px}
  body #pens{gap:4px}
+}
+
+@media(max-width:980px){
+ body>footer #pens{gap:2px!important;order:0}
+ body>footer #pens>button{min-width:38px!important;padding-inline:4px!important;font-size:13px!important}
+ body>footer.bottombar{gap:2px!important;padding-inline:3px!important}
+ body>footer.bottombar :is(#exportBtn,.nav){padding-inline:3px!important}
+ body>footer #modes{gap:1px}
+ body>footer #modes button{padding-inline:3px!important}
 }
 
 /* Lesson typography. Leave the toolbar, notebook and diagram zoom independent. */
@@ -83,10 +93,12 @@ html[data-zx-size] #main :is(.sub,.chapchip,.sstag,#source,#ref,#note,#cue,.stag
 #main #plot,#main #fig{min-width:0}
 #main[data-columns] #panel{flex:0 0 var(--zx-left)!important;width:var(--zx-left)!important;max-width:none!important}
 #main[data-columns]:not(.main){grid-template-columns:var(--zx-left) minmax(0,1fr)!important}
-#main[data-columns] #splitter{display:block!important;flex:0 0 6px;width:6px;position:relative;background:#608ba1;touch-action:none;cursor:col-resize;z-index:30;user-select:none}
-#main[data-columns]:not(.main) #splitter{position:absolute;top:1.1vw;bottom:1.1vw;left:var(--zx-line)}
+#main[data-columns] #splitter{display:block!important;flex:0 0 6px;width:6px;height:auto;min-height:0;align-self:stretch;border-radius:0;transition:none!important;position:relative;background:#608ba1;touch-action:none;cursor:col-resize;z-index:30;user-select:none}
+#main[data-columns]:not(.main) #splitter{position:absolute;top:var(--zx-top);bottom:var(--zx-bottom);left:var(--zx-line)}
 #main[data-columns] #splitter::before{content:"";position:absolute;inset:0 -15px;touch-action:none}
-#main[data-columns] #splitter:is(:hover,:focus-visible,.drag){background:#40c6ae;outline:2px solid #40c6ae}
+#main[data-columns] #splitter:is(:hover,:focus-visible,[data-zx-dragging]){background:#40c6ae}
+#main[data-columns] #splitter:focus-visible{outline:2px solid #40c6ae}
+#main[data-columns] #splitter[data-zx-dragging]{outline:none}
 #main:not([data-columns]) #splitter,#main[data-writing] #splitter::before{display:none!important}
 #main[data-writing] #splitter{pointer-events:none;z-index:0}
 #main[data-stack]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:46% minmax(0,1fr);flex-direction:column!important}
@@ -185,7 +197,6 @@ body>header.zxCompact #zxFold button:is(.on,.active,[aria-pressed=true]){border-
  body>header.zxCompact{gap:4px!important;padding-inline:5px!important}
  body>header.zxCompact>button{padding-inline:7px!important}
  body>header.zxCompact #zxFold{max-height:calc(100dvh - 84px);overflow:auto}
- body>header.zxCompact #zxFold #zxTray:not([hidden]){position:fixed!important;inset:76px 8px auto!important;max-width:none!important;max-height:70dvh;overflow:auto}
 }
 @media(min-width:861px){
  #main #rot-ctrl{max-width:calc(100% - 24px);box-sizing:border-box}
@@ -202,3 +213,15 @@ body>header.zxCompact #zxFold button:is(.on,.active,[aria-pressed=true]){border-
 #main #rot-range{height:24px;background:linear-gradient(#859ab5,#859ab5) center/100% 5px no-repeat;touch-action:none}
 #main #rot-toggle,#main #rot-close{min-height:32px}
 
+
+#zxOldInk{width:min(480px,92vw);padding:20px;max-height:85dvh;overflow:auto;background:var(--zx-page,#101d2c);color:var(--zx-text,#eff8ff);border:1px solid #628599;border-radius:16px;font:16px/1.55 system-ui;white-space:normal}
+#zxOldInk::backdrop{background:#04132399}
+#zxOldInk label{display:block;margin-top:12px}
+#zxOldInk select,#zxOldInk button{font:inherit;min-height:44px;padding:6px 10px;border:1px solid #668da2;border-radius:9px;background:inherit;color:inherit}
+#zxOldInk option{background:var(--zx-page,#101d2c)}
+#zxOldInk ol{max-height:32dvh;overflow:auto;padding-left:24px;font-size:14px}
+#zxOldInk div{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+#zxOldInk button:last-child{background:#993a30;color:white}
+#zxOldInk button:disabled{opacity:.5}
+#zxOldInk button[hidden]{display:none!important}
+#zxOldInk :focus-visible{outline:3px solid #38c6b2;outline-offset:2px}

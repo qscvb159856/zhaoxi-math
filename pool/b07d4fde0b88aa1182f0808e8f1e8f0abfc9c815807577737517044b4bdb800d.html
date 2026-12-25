@@ -4,9 +4,9 @@
   <meta charset="UTF-8" /><script>// The compiler and the lesson runtime use the same roles.
 ;(function(root){
  const themes={
-  dark:{name:'深海夜蓝',pen:['#ffca68','#75f4c8','#fb7185','#f1f6ff'],gold:'#ffca68',mark:'#795721',marker:'#ffbf38',page:'#08101a'},
-  paper:{name:'宣纸晨光',page:'#f5f1e8',grid:'rgba(120,104,78,.11)',card:'#fffdf8',edge:'#dad1bf',text:'#1e293b',sub:'#556270',main:'#0d7a6f',gold:'#b56500',red:'#c73446',mark:'rgba(245,180,50,.34)',marker:'rgba(217,130,0,.32)',pen:['#c46900','#0d7a6f','#cc2e42','#1c2838'],soft:[.11,.13,.10]},
-  sky:{name:'晴空讲义',page:'#eff5fb',grid:'rgba(36,88,140,.09)',card:'#fff',edge:'#c9d9ea',text:'#0f2136',sub:'#4b627a',main:'#1268a8',gold:'#b86b00',red:'#d12f47',mark:'rgba(250,192,62,.36)',marker:'rgba(210,136,0,.32)',pen:['#c96a00','#0b7870','#d42a40','#102542'],soft:[.10,.12,.10]}
+  dark:{name:'深海夜蓝',pen:['#ffca68','#75f4c8','#fb7185','#f1f6ff','#5eb8ff'],gold:'#ffca68',mark:'#795721',marker:'#ffbf38',page:'#08101a'},
+  paper:{name:'宣纸晨光',page:'#f5f1e8',grid:'rgba(120,104,78,.11)',card:'#fffdf8',edge:'#dad1bf',text:'#1e293b',sub:'#556270',main:'#0d7a6f',gold:'#b56500',red:'#c73446',mark:'rgba(245,180,50,.34)',marker:'rgba(217,130,0,.32)',pen:['#c46900','#0d7a6f','#cc2e42','#1c2838','#1a66cc'],soft:[.11,.13,.10]},
+  sky:{name:'晴空讲义',page:'#eff5fb',grid:'rgba(36,88,140,.09)',card:'#fff',edge:'#c9d9ea',text:'#0f2136',sub:'#4b627a',main:'#1268a8',gold:'#b86b00',red:'#d12f47',mark:'rgba(250,192,62,.36)',marker:'rgba(210,136,0,.32)',pen:['#c96a00','#0b7870','#d42a40','#102542','#1858c8'],soft:[.10,.12,.10]}
  }
  const colors=/#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})\b|rgba?\([\d.,%\s]+\)/gi
  function rgb(v){
@@ -369,6 +369,8 @@ window.zxFloor=function(scene,size,count){
     else gl_FragColor=a*major.a>=b*minor.a?vec4(major.rgb,a*major.a):vec4(minor.rgb,b*minor.a);
    }`
  })
+ material.forceSinglePass=true
+ const direction=new T.Vector3()
  const mesh=new T.Mesh(new T.PlaneGeometry(size,size),material)
  mesh.name='zxFloor'
  mesh.userData.params=[size,count]
@@ -388,9 +390,28 @@ window.zxFloor=function(scene,size,count){
   const loss=scene.userData.floorSnapshot?Math.max(0,2-uniforms.ratio.value):0
   set(uniforms.major,a,alpha*(1+.25*loss))
   set(uniforms.minor,b,beta*(1+.32*loss))
-  uniforms.flatView.value=Math.abs(camera.getWorldDirection(new T.Vector3()).y)<.035
+  uniforms.flatView.value=Math.abs(camera.getWorldDirection(direction).y)<.035
  }
  return mesh
+}
+
+// Both desks call camera.setViewOffset followed immediately by stage.capture.
+// Keep projection current for hit tests and defer only that paired paint to
+// the existing stage tick. The handout's independent capture stays synchronous.
+window.zxLensBatch=function(camera){
+ const set=camera.setViewOffset
+ let paired=false
+ camera.setViewOffset=function(...args){
+  const result=set.apply(this,args)
+  paired=true
+  queueMicrotask(()=>{paired=false})
+  return result
+ }
+ return ()=>{
+  const defer=paired&&!zxMedia.recording
+  paired=false
+  return defer
+ }
 }
 </script><script>// Draw projected ink in CSS pixels, including during themed image capture.
 window.zxProof=(()=>{
@@ -411,7 +432,8 @@ window.zxProof=(()=>{
   cam.position.z=1
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}))
   world.add(quad)
-  const value={canvas,ctx,texture,world,cam};layers.set(renderer,value);return value
+  const value={canvas,ctx,texture,world,cam,points:[],projected:new THREE.Vector3(),
+   local:new THREE.Vector3(),ray:new THREE.Raycaster(),hit:new THREE.Vector3()};layers.set(renderer,value);return value
  }
  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
@@ -438,17 +460,28 @@ window.zxProof=(()=>{
   const gl=renderer.domElement,w=gl.clientWidth,h=gl.clientHeight
   if(!w||!h)return
   const cache=layer(renderer),{canvas,ctx:c,texture,world,cam}=cache
-  const key=[id,w,h,gl.width,gl.height,...camera.matrixWorld.elements,...camera.projectionMatrix.elements,
-   ...parts.map(e=>e.hiEdges?.join()),...(scene.userData.labels||[]).flatMap(t=>t.screen?.map(n=>Math.round(n)))].join(',')
+  // Keep GL native. Supersample regular pyramid dashes even in motion for contrast.
+  const preview=scene.userData.previewProof&&!scene.userData.floorSnapshot&&!zxMedia.recording
+  const scale=scene.userData.regularPyramid?1.25:1
+  const width=preview?Math.min(Math.round(w*scale),gl.width):gl.width
+  const height=preview?Math.min(Math.round(h*scale),gl.height):gl.height
+  const key=[id,w,h,width,height,scene.userData.curveRevision,...camera.matrixWorld.elements,...camera.projectionMatrix.elements,
+   ...parts.map(e=>[e.hiEdges?.join(),e.vis?.join(),...e.sub.matrixWorld.elements].join()),...(scene.userData.labels||[]).flatMap(t=>t.screen?.map(n=>Math.round(n)))].join(',')
   const composite=()=>{
    const clear=renderer.autoClear
    try{renderer.autoClear=false;renderer.render(world,cam)}finally{renderer.autoClear=clear}
   }
-  if(!rev&&cache.parts===scene.userData.parts&&cache.key===key)return composite()
-  cache.parts=scene.userData.parts;cache.key=key
-  if(canvas.width!==gl.width||canvas.height!==gl.height){texture.dispose();canvas.width=gl.width;canvas.height=gl.height}
-  c.setTransform(gl.width/w,0,0,gl.height/h,0,0);c.clearRect(0,0,w,h)
-  const project=v=>{const p=v.clone().project(camera);return [(p.x+1)*w/2,(1-p.y)*h/2]}
+  if(cache.scene===scene&&cache.parts===scene.userData.parts&&cache.key===key)return composite()
+  cache.scene=scene;cache.parts=scene.userData.parts;cache.key=key
+  if(canvas.width!==width||canvas.height!==height){texture.dispose();canvas.width=width;canvas.height=height}
+  c.setTransform(width/w,0,0,height/h,0,0);c.clearRect(0,0,w,h)
+  let cursor=0
+  const project=v=>{
+   const p=cache.projected.copy(v).project(camera)
+   const xy=cache.points[cursor]??(cache.points[cursor]=[0,0])
+   cursor++;xy[0]=(p.x+1)*w/2;xy[1]=(1-p.y)*h/2
+   return xy
+  }
   const segments=[],labels=[],dots=[],symbols=[],diagnostics=[],insets=[]
   function stroke(ps,color,width,alpha=1,dash=0,border=false){
    if(ps.length<2)return
@@ -472,7 +505,7 @@ window.zxProof=(()=>{
    const eye=body.worldToLocal(camera.position.clone()),az=Math.atan2(eye.z,eye.x)
    const ratio=(botR-(botR-topR)*(eye.y-y0)/h)/Math.max(1e-8,Math.hypot(eye.x,eye.z))
    const half=Math.acos(Math.max(-1,Math.min(1,ratio)))
-   const pt=(r,y,t)=>project(body.localToWorld(new THREE.Vector3(r*Math.cos(t),y,r*Math.sin(t))))
+   const pt=(r,y,t)=>project(body.localToWorld(cache.local.set(r*Math.cos(t),y,r*Math.sin(t))))
    for(const [r,y,front] of [[botR,y0,eye.y<y0],[topR,y0+h,eye.y>y0+h]]){
     if(!r)continue
     for(const [a,b,back] of [[az-half,az+half,false],[az+half,az+Math.PI*2-half,!front]]){
@@ -482,19 +515,20 @@ window.zxProof=(()=>{
    }
    if(Math.abs(ratio)<1)for(const t of [az-half,az+half])stroke([pt(botR,y0,t),pt(topR,y0+h,t)],tone(4),2.2,.97,0,true)
   }
-  const blockers=parts.flatMap(e=>e.solid.userData.faceMeshes),ray=new THREE.Raycaster()
+  const blockers=parts.flatMap(e=>e.solid.userData.faceMeshes),ray=cache.ray
   for(const e of parts){
-   const {geo,spec,sub}=e,v=geo.vertices,world=a=>a.clone().applyMatrix4(sub.matrixWorld),xy=a=>project(world(a))
+   const {geo,spec,sub}=e,v=geo.vertices,world=a=>a.clone().applyMatrix4(sub.matrixWorld),xy=a=>project(cache.local.copy(a).applyMatrix4(sub.matrixWorld))
+   const split=parts.length>1||geo.faces.some(f=>f.type==='section')
+   const vertices=v.map(xy),positions=split?v.map(world):null
    const aux=[...(spec.aux||[]),...(spec.aux2||[])],hidden=new Set()
    for(const patch of spec.patches||[]){
     c.beginPath();patch.forEach(a=>c.lineTo(...xy(a)));c.closePath();c.globalAlpha=.38;c.fillStyle=tone(3);c.fill();c.globalAlpha=1
    }
    for(const [i,edge] of geo.edges.entries()){
-    const a=v[edge.a],b=v[edge.b],u=xy(a),z=xy(b),len=distance(u,z)
+    const a=v[edge.a],b=v[edge.b],u=vertices[edge.a],z=vertices[edge.b],len=distance(u,z)
     const matches=aux.find(l=>l.a.distanceToSquared(a)+l.b.distanceToSquared(b)<1e-10||l.b.distanceToSquared(a)+l.a.distanceToSquared(b)<1e-10)
     if(matches){if(!e.vis?.[i]||edge.type==="ghost")hidden.add(matches);continue}
     const hi=e.hiEdges?.includes(edge.type)||edge.type==='section'
-    const split=parts.length>1||geo.faces.some(f=>f.type==='section')
     const count=split?Math.max(1,Math.ceil(len/3)):1
     let start=0,last
     const flush=end=>{
@@ -509,8 +543,8 @@ window.zxProof=(()=>{
      if(split&&visible){
       const p=mix(u,z,(j+.5)/count)
       ray.setFromCamera({x:p[0]*2/w-1,y:1-p[1]*2/h},camera)
-      const ab=new THREE.Vector3()
-      ray.ray.distanceSqToSegment(world(a),world(b),ab)
+      const ab=cache.hit
+      ray.ray.distanceSqToSegment(positions[edge.a],positions[edge.b],ab)
       ray.far=ab.distanceTo(ray.ray.origin)-1e-4
       visible=!ray.intersectObjects(blockers,false).length
      }

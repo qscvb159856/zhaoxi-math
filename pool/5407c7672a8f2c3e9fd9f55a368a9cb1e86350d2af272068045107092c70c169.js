@@ -1,5 +1,23 @@
-// Shared by all four classrooms. The existing canvas owns the stroke history.
-window.zxTools=function({main,key,only,ink}){
+// Guard only classroom controls and writing surfaces. Shadow-local events do
+// not necessarily cross their host, so the notebook registers its root too.
+window.zxGuardInput=function(root){
+ let keyboardMenu=false
+ root.addEventListener('keydown',e=>{
+  keyboardMenu=e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'
+  if(keyboardMenu)setTimeout(()=>keyboardMenu=false,500)
+ },true)
+ for(const type of ['selectstart','contextmenu','dragstart'])root.addEventListener(type,e=>{
+  const path=e.composedPath(),inside=selector=>path.some(el=>el.matches?.(selector))
+  if(inside('input,textarea,select,option,label:has(input[type=file]),a[href],output,#results,[data-zx-copy]')||
+     path.some(el=>el.isContentEditable)||type==='contextmenu'&&keyboardMenu)return
+  if(inside('body>header,body>footer,#pens,#zxNotebook,#actions,#overlay,#slate,#paper,#ink,#splitter')||
+     root!==document&&inside('nav,canvas')||inside('main[data-zx-touch]'))e.preventDefault()
+ },true)
+}
+window.zxGuardInput(document)
+
+// Shared by all five classrooms. The existing canvas owns the stroke history.
+window.zxTools=function({main,key,only,ink,stopWriting,resetView}){
  const by=id=>document.getElementById(id)
  const bar=by('pens'),overlay=by('overlay')
  const button=(id,text)=>{
@@ -13,7 +31,33 @@ window.zxTools=function({main,key,only,ink}){
  for(const id of ['colors','sizes','wipe','visibilityInk'])tray.append(by(id))
  zxTheme.menu(tray)
  bar.prepend(tap,marker);bar.append(more,tray)
- function expand(v){tray.hidden=!v;more.setAttribute('aria-expanded',v)}
+ function placeTray(){
+  if(tray.hidden||!tray.getClientRects().length)return
+  const view=window.visualViewport,style=getComputedStyle(tray)
+  const inset=side=>parseFloat(style.getPropertyValue('--safe-'+side))||0
+  const l=(view?.offsetLeft||0)+8+inset('left'),t=(view?.offsetTop||0)+8+inset('top')
+  const r=(view?.offsetLeft||0)+(view?.width||innerWidth)-8-inset('right')
+  const bottom=(view?.offsetTop||0)+(view?.height||innerHeight)-8-inset('bottom')
+  const anchor=more.getBoundingClientRect()
+  tray.style.maxWidth=Math.max(0,r-l)+'px'
+  const up=anchor.top-t>bottom-anchor.bottom
+  tray.style.maxHeight=Math.max(88,(up?anchor.top-t:bottom-anchor.bottom)-8)+'px'
+  const box=tray.getBoundingClientRect()
+  tray.style.left=Math.max(l,Math.min(anchor.right-box.width,r-box.width))+'px'
+  tray.style.top=Math.max(t,Math.min(up?anchor.top-box.height-8:anchor.bottom+8,bottom-box.height))+'px'
+ }
+ function expand(v){
+  tray.hidden=!v;more.setAttribute('aria-expanded',v)
+  if(v)placeTray()
+ }
+ const layout=new ResizeObserver(placeTray)
+ layout.observe(tray);layout.observe(bar)
+ for(const ev of ['scroll','resize']){
+  window.addEventListener(ev,placeTray,true)
+  window.visualViewport?.addEventListener(ev,placeTray)
+ }
+ document.addEventListener('fullscreenchange',placeTray)
+
  more.onclick=()=>expand(tray.hidden)
  document.addEventListener('pointerdown',e=>{if(!tray.contains(e.target)&&e.target!==more)expand(false)},true)
  let enabled=false
@@ -155,15 +199,54 @@ window.zxTools=function({main,key,only,ink}){
   }
   save(list.concat(add))
  }
- let gesture,scroll
- function touch(v){main.classList.toggle('zxTouch',v)}
+ let gesture,scroll,stylus,palmUntil=0
+ const contacts=new Map(),palms=new Set()
+ const touch=v=>main.toggleAttribute('data-zx-touch',v)
  touch(navigator.maxTouchPoints>0)
- for(const name of ['selectstart','contextmenu','dragstart'])main.addEventListener(name,e=>{
-  if(main.classList.contains('zxTouch')&&!e.target.closest(editable))e.preventDefault()
+ function releaseTouch(){
+  for(const [id,{target}] of contacts){
+   if(target.hasPointerCapture(id))target.releasePointerCapture(id)
+  }
+  contacts.clear();gesture=scroll=null;resetView()
+ }
+ function interrupt(){
+  stopWriting(false);releaseTouch();palms.clear();stylus=null;palmUntil=0
+ }
+ for(const name of ['blur','pagehide'])window.addEventListener(name,interrupt)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()})
+ window.addEventListener('pointerdown',e=>{
+  const id=e.pointerId;palms.delete(id)
+  if(e.pointerType==='touch'&&(stylus!=null||performance.now()<palmUntil)&&main.contains(e.target)){
+   palms.add(id);e.preventDefault();e.stopImmediatePropagation();return
+  }
+  touch(e.pointerType!=='mouse')
+  if(!main.contains(e.target)||e.target.closest(editable))return
+  if(e.pointerType==='pen'&&e.button===0){
+   const first=contacts.values().next().value
+   if(first){
+    stopWriting(first.surface&&performance.now()-first.time<180)
+    for(const id of contacts.keys())palms.add(id)
+    releaseTouch()
+   }
+   stylus=id
+  }else if(e.pointerType==='touch'){
+   contacts.set(id,{target:e.target,time:performance.now(),surface:e.target.matches('#overlay,#paper,#slate')})
+  }
+ },true)
+ for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,e=>{
+  if(palms.has(e.pointerId)){
+   if(type==='pointerup'||type==='pointercancel')palms.delete(e.pointerId)
+   e.stopImmediatePropagation();return
+  }
+  if(type==='pointermove')return
+  if(e.pointerId===stylus){stylus=null;palmUntil=performance.now()+320}
+  contacts.delete(e.pointerId)
+  if(scroll?.id===e.pointerId)scroll=null
+  if(type!=='pointerup'&&gesture?.id===e.pointerId)gesture=null
  },true)
  main.addEventListener('touchstart',()=>touch(true),{capture:true,passive:true})
+
  main.addEventListener('pointerdown',e=>{
-  touch(e.pointerType!=='mouse')
   gesture=null
   if(!e.isPrimary||e.button!==0||e.target.closest(editable))return
   if(e.target===overlay&&only()&&e.pointerType==='touch'){
@@ -176,12 +259,10 @@ window.zxTools=function({main,key,only,ink}){
  const moved=e=>Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>8
  main.addEventListener('pointermove',e=>{
   if(scroll?.id===e.pointerId){scroll.el.scrollTop+=scroll.y-e.clientY;scroll.y=e.clientY}
-  if(gesture&&moved(e))gesture.drag=true
+  if(gesture?.id===e.pointerId&&moved(e))gesture.drag=true
  },true)
  main.addEventListener('scroll',()=>gesture=null,true)
- main.addEventListener('pointercancel',()=>{gesture=scroll=null},true)
  main.addEventListener('pointerup',e=>{
-  scroll=null
   if(!gesture||gesture.id!==e.pointerId)return
   const sel=getSelection()
   if(e.pointerType==='mouse'&&!sel.isCollapsed&&sel.rangeCount)mark(e,sel.getRangeAt(0))

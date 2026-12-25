@@ -188,6 +188,9 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
   const contentGroup = new THREE.Group();
   scene.add(contentGroup);
 
+  const lensBatch = window.zxLensBatch(camera);
+  let dirty = true, inTick = false, preview = false;
+  canvas.addEventListener('webglcontextrestored', () => { dirty = true; });
   let builtParts = [];       // [{ spec, sub, geo, solid, er, aux, aux2, vis, vertBack, dotScales, center, isRev }]
   let labelItems = [];       // 顶点或名称标注定义
   let labelNodes = [];
@@ -196,6 +199,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
   let autoRotate = true;
   let viewLocked = false;
   function setViewLocked(on) {
+    dirty = true;
     viewLocked = on;
     if (on) {
       const s = controls.state;
@@ -358,6 +362,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
 
   function applyPartHighlight(entry, partHi) {
     if (entry.isRev || !entry.solid?.userData?.faceMeshes) return;
+    dirty = true;
     const meshes = entry.solid.userData.faceMeshes;
     const faceTypes = new Set(partHi?.faces || []);
     const faceIdx = new Set(partHi?.faceIdx || []);
@@ -639,8 +644,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     controls.state.autoRotate = false;
     controls.state.damping = lessonChanged ? 1 : 0;
     controls.update();
-    updateEdgesAndLabels(0);
-    window.zxMedia.three(renderer,scene,camera);
+    dirty = true;
+    if (!inTick) paint(false);
   }
 
   function highlightFace3D(faceIndex) {
@@ -672,6 +677,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
   function getRotationSpeed() { return rotationSpeedDeg; }
   function isSpinAllowed() { return allowSpin; }
   function setLabelsVisible(on) {
+    dirty = true;
     labelsVisible = !!on;
     paintLabelDOM();
   }
@@ -680,6 +686,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     const w = stageEl.clientWidth;
     const h = stageEl.clientHeight;
     if (!w || !h) return;
+    dirty = true;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -761,6 +768,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     const h = stageEl.clientHeight;
     if (!w || !h) return;
 
+    const canvasHeight = canvas.clientHeight;
     const partDepths = builtParts.map((entry) => {
       if (entry.isRev || !entry.geo || !entry.solid?.userData?.normals) return null;
       const normals = entry.solid.userData.normals;
@@ -769,7 +777,8 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       entry.vis = vis;
       // 与滞回棱线严格同步的顶点前后判定（避免棱线仍为实线时端点小球提前频闪消失）
       const vCount = entry.geo.vertices.length;
-      const hasVisibleEdge = new Uint8Array(vCount);
+      const hasVisibleEdge = entry.visibleVertices ??= new Uint8Array(vCount);
+      hasVisibleEdge.fill(0);
       entry.geo.edges.forEach((e, ei) => {
         if (vis[ei] && e.type !== 'ghost') {
           if (e.a < vCount) hasVisibleEdge[e.a] = 1;
@@ -778,7 +787,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       });
 
       const cp = camera.position.clone().sub(entry.sub.position);
-      const bestDot = new Float32Array(vCount);
+      const bestDot = entry.bestDot ??= new Float32Array(vCount);
       bestDot.fill(-Infinity);
       entry.geo.faces.forEach((f, fi) => {
         const n = normals[fi], c = centers[fi];
@@ -830,7 +839,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
             const v = entry.geo.vertices[i];
             _dotPosVec.set(v.x, v.y, v.z);
             const depth=-_dotPosVec.clone().applyMatrix4(entry.sub.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
-            const pixels=(entry.spec.dotSize||.031)*canvas.clientHeight*camera.projectionMatrix.elements[5]/(2*Math.max(.01,depth));
+            const pixels=(entry.spec.dotSize||.031)*canvasHeight*camera.projectionMatrix.elements[5]/(2*Math.max(.01,depth));
             _dotScaleVec.setScalar(curS*Math.max(2,Math.min(4,pixels))/Math.max(.01,pixels));
             _dotMat.compose(_dotPosVec, _dotQuat, _dotScaleVec);
             dots.setMatrixAt(i, _dotMat);
@@ -869,22 +878,22 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       });
     });
 
+    const writes = [];
     labelItems.forEach((item, idx) => {
       const el = labelNodes[idx];
       if (!el) return;
       if (item.kind === 'solidname') {
         const sp = Geo.project(item.world, camera, w, h);
-        if (!sp.visible) { el.style.display = 'none'; return; }
-        el.style.display = 'block';
-        el.style.transform = `translate(-50%,-50%) translate(${sp.x.toFixed(1)}px,${sp.y.toFixed(1)}px)`;
+        if (!sp.visible) { writes.push([el]); return; }
+        writes.push([el, sp.x, sp.y]);
         return;
       }
 
       const entry = builtParts[item.partIdx];
-      if (!entry || !entry.geo) { el.style.display = 'none'; return; }
+      if (!entry || !entry.geo) { writes.push([el]); return; }
 
       const localV = item.localPoint || entry.geo.vertices[item.i];
-      if (!localV) { el.style.display = 'none'; return; }
+      if (!localV) { writes.push([el]); return; }
 
       const dir = new THREE.Vector3(
         localV.x - entry.center.x,
@@ -896,7 +905,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
 
       const worldPos = localV.clone().add(entry.sub.position).addScaledVector(dir, outDist);
       const sp = Geo.project(worldPos, camera, w, h);
-      if (!sp.visible) { el.style.display = 'none'; return; }
+      if (!sp.visible) { writes.push([el]); return; }
 
       const pd = partDepths[item.partIdx];
       const isBack = !!(pd && item.i != null && pd.back.has(item.i));
@@ -1023,10 +1032,18 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       const fy = Math.max(topSafe, Math.min(h - botSafe, lb.ay + lb.item._oy));
 
       lb.item.screen=[fx,fy]
-      lb.el.style.display = 'block';
-      lb.el.style.opacity = '1';
-      lb.el.style.transform = `translate(-50%,-50%) translate(${fx.toFixed(1)}px,${fy.toFixed(1)}px)`;
-      lb.el.classList.toggle('back', lb.isBack);
+      writes.push([lb.el, fx, fy, lb.isBack]);
+    }
+    for (const [el, x, y, back] of writes) {
+      const display = x == null ? 'none' : 'block';
+      if (el.style.display !== display) el.style.display = display;
+      if (x == null) continue;
+      const transform = `translate(-50%,-50%) translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      if (el.lastTransform !== transform) el.style.transform = el.lastTransform = transform;
+      if (back != null) {
+        if (el.style.opacity !== '1') el.style.opacity = '1';
+        if (el.classList.contains('back') !== back) el.classList.toggle('back', back);
+      }
     }
   }
 
@@ -1047,6 +1064,20 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     }
   });
 
+  const lastPose = new THREE.Vector3();
+  let lastTheta, lastPhi, lastRadius;
+  function paint(moving, dt = 0) {
+    const s = controls.state;
+    lastTheta = s.theta; lastPhi = s.phi; lastRadius = s.radius; lastPose.copy(s.target);
+    dirty = false;
+    preview = moving;
+    camera.updateMatrixWorld();
+    updateEdgesAndLabels(dt);
+    scene.userData.previewProof = moving;
+    try { window.zxMedia.three(renderer,scene,camera); }
+    finally { scene.userData.previewProof = false; }
+  }
+
   function stepSimulation(rawDt) {
     const numDt = Number(rawDt);
     // 角度积分使用未做 50ms 截断的真实有效 dt（仅丢弃 <=0 或 >0.5s 的异常长暂停/后台帧）
@@ -1056,7 +1087,10 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     // 阻尼与局部过渡动画单独限幅至 50ms，避免低帧/短卡顿时阻尼过冲，同时不影响真实角速度积分
     const dampDt = Math.min(0.05, rotDt);
 
-    if (onTick) onTick(rotDt, dampDt);
+    // Quiz and cut animations share this clock even while the main GL view sleeps.
+    inTick = true;
+    try { if (onTick) onTick(rotDt, dampDt); }
+    finally { inTick = false; }
 
     // 永远关闭 Geo.OrbitControls 内置逐帧自转，仅由此处按真实时间角速度 (deg/s) 唯一驱动
     controls.state.autoRotate = false;
@@ -1071,13 +1105,24 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       controls.state.theta += dTheta;
     }
 
+    const s = controls.state;
+    const residual = Math.max(Math.abs(s.theta-s.tTheta), Math.abs(s.phi-s.tPhi),
+      Math.abs(s.radius-s.tRadius), s.target.distanceTo(s.tTarget));
+    const damping = residual > 1e-6;
+    const moving = canSpin || damping || lensPending;
+    if (!moving && !preview && !dirty && !residual && s.theta === lastTheta &&
+        s.phi === lastPhi && s.radius === lastRadius && s.target.equals(lastPose)) return;
+    if (!damping && residual) {
+      s.theta=s.tTheta; s.phi=s.tPhi; s.radius=s.tRadius; s.target.copy(s.tTarget);
+    }
+    lensPending = false;
     // 帧率无关指数阻尼（等效 60Hz 下 0.14 => lambda = 9.05/s）
     controls.state.damping = dampDt > 0 ? (1 - Math.exp(-9.05 * dampDt)) : 0;
     controls.update();
-    updateEdgesAndLabels(dampDt);
-    window.zxMedia.three(renderer,scene,camera);
+    paint(moving, moving ? dampDt : 0);
   }
 
+  let lensPending = false;
   function start() {
     if (rafId) return; // 杜绝重复 start() 导致双循环累加角速度
     lastT = performance.now();
@@ -1105,8 +1150,14 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
       rafId = 0;
     }
     lastT = null;
+    if (preview || lensPending) capture();
   }
 
+  function capture() {
+    if (lensBatch() && rafId) { lensPending = true; return; }
+    lensPending = false;
+    paint(false);
+  }
   function setTickCallback(fn) { onTick = fn; }
   function setPickFaceCallback(fn) { onPickFaceCb = fn; }
 
@@ -1114,7 +1165,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     start,
     stop,
     stepSimulation,
-    capture(){camera.updateMatrixWorld();updateEdgesAndLabels(0);window.zxMedia.three(renderer,scene,camera)},
+    capture,
     resize,
     renderFrame,
     highlightFace3D,

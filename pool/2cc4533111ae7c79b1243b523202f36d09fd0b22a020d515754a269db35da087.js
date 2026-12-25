@@ -3,7 +3,7 @@
  let freeMode=false
  const inkKey=()=>q+'-'+k
  const {min,max}=Math,mint='#75f4c8',white='#edf6ff'
- const layers=window.zxInk,tone=['#ffca68','#75f4c8','#fb7185','#f1f6ff']
+ const layers=window.zxInk,tone=zxPalette.themes.dark.pen
 let writing=false,erasing=false,color=0,stroke=null
 const visibilityButton=document.getElementById('visibilityInk')
 function showInk(show){
@@ -35,7 +35,14 @@ const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s
  readView(){return {x,zoom,k}},
  applyView(v){setZoom(v.zoom);if(k===v.k)change(v.x)}})
 let fluorescent=false
-const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
+const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk,
+ stopWriting(discard){
+  if(discard&&stroke){stroke=null;repaint()}
+  else finishInk()
+  nib.hidden=true
+ },
+ resetView:()=>{drag=null;fingers.clear()}
+})
 function buttonsInk(){
  zx.sync(writing,fluorescent)
  sizes.hidden=!erasing
@@ -119,11 +126,11 @@ for(const el of [overlay]){
 
 tone.forEach((t,i)=>{
  const b=document.createElement('button')
- b.style.setProperty('--tone',t);b.title=['琥珀金','薄荷青','珊瑚红','柔雪白'][i]
+ b.style.setProperty('--tone',t);b.title=['琥珀金','薄荷青','珊瑚红','柔雪白','蓝笔'][i]
  const original=b.title
  const update=()=>{
   b.style.setProperty('--tone',zxTheme.p.pen[i])
-  b.title=zxTheme.light?['焦糖橙','孔雀绿','胭脂红','深墨蓝'][i]:original
+  b.title=zxTheme.light?['焦糖橙','孔雀绿','胭脂红','深墨蓝','蓝笔'][i]:original
   b.setAttribute('aria-label',b.title)
  }
  update();zxTheme.listen(update)

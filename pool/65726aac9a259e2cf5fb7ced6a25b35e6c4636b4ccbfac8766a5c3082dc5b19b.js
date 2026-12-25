@@ -63,10 +63,10 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  const rootOf=a=>prefix+a.page+'/'+a.mode
  const versions=root=>data.get('copies/'+root)||[root]
  const pinned=new Set([...data.keys()].filter(k=>String(k).startsWith(prefix)&&data.get(k)?.length))
- function legacyInk(a){
-  if([a.legacy,'highlight:'+a.legacy].some(k=>data.get(k)?.length))return true
+ function legacyInk(a,excluded){
+  if([a.legacy,'highlight:'+a.legacy].some(k=>!excluded?.has(k)&&data.get(k)?.length))return true
   if(a.tri)for(const [k,v] of data){
-   if(v?.length&&String(k).replace(/^highlight:/,'').startsWith(a.page+'-'))return true
+   if(v?.length&&!excluded?.has(k)&&String(k).replace(/^highlight:/,'').startsWith(a.page+'-'))return true
   }
   return false
  }
@@ -222,14 +222,70 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   for(const s of data.get('highlight:'+active.legacy)||[])v.push({...s,id,part:'notes',branch:active.branch})
   data.set(active.base,v);window.zxRestore();save()
  }
+ function manageLegacy(){
+  finishInk();sync()
+  if(!active||busy||exporting)return
+  const old=window.zxOldInk,dlg=document.createElement('dialog')
+  const identity=()=>{
+   const a=describe()
+   return JSON.stringify([key(),a?.page,a?.legacy,a?.mode,a?.branch])
+  }
+  const origin=identity(),page=active.page
+  dlg.id='zxOldInk';dlg.setAttribute('aria-labelledby','zxOldTitle')
+  dlg.innerHTML='<strong id="zxOldTitle">清除旧墨</strong><label>范围 <select><option>本题 · 全部模式</option><option>本课 · 全部题目和模式</option></select></label><p></p><ol></ol><small></small><div><button autofocus>取消</button><button>撤销上次清除</button><button>继续</button></div>'
+  const [cancel,undo,ok]=dlg.querySelectorAll('button'),scope=dlg.querySelector('select')
+  const message=dlg.querySelector('p'),tips=dlg.querySelector('small'),details=dlg.querySelector('ol')
+  const valid=()=>dlg.open&&!busy&&!exporting&&origin===identity()
+  let plan,confirming=false
+  function closeOnly(text){
+   message.textContent=text;details.replaceChildren();tips.textContent=''
+   scope.disabled=true;undo.hidden=ok.hidden=true;cancel.textContent='关闭';cancel.focus()
+  }
+  function draw(){
+   if(!valid())return closeOnly('页面已变化，请重新打开。')
+   if(!window.zxFlush())return closeOnly('批注尚未保存，请检查空间、权限和其他窗口，未执行清除。')
+   try{plan=old.preview(page,scope.selectedIndex===1,(page,excluded)=>legacyInk({tri:true,page,legacy:page+'-0'},excluded))}
+   catch{return closeOnly('无法核验课程目录，未执行清除。')}
+   details.replaceChildren()
+   for(const text of [...plan.lines,...plan.skipped.map(s=>'已跳过空值或未知结构 · '+s)]){
+    const line=document.createElement('li');line.textContent=text;details.append(line)
+   }
+   message.textContent='旧笔 '+plan.pens+' 条（含擦除） · 旧高亮 '+plan.marks+' 处 · '+plan.targets.length+' 组'
+   tips.textContent='仅清除当前出口的旧墨原件，相关旧墨预览将消失。只剩旧墨的原版会解除保护（预计 '+plan.unlock+' 个模式）。已找回批注、分图、底图、笔记和副本保留。仅本次会话可撤销最近一次清除。'
+   const warning=old.unavailable()
+   if(warning)tips.textContent=warning
+   ok.disabled=!!warning||!plan.targets.length;undo.hidden=!!warning||!old.canUndo()
+  }
+  async function run(restore){
+   scope.disabled=ok.disabled=undo.disabled=true
+   try{
+    await old.edit(restore?null:plan,valid)
+   }catch(e){return closeOnly(e.message||'操作失败，请重新检查存储状态。')}
+   closeOnly(restore?'已撤销，原件已恢复。':'已清除所选旧墨。')
+   undo.hidden=restore;undo.disabled=false
+   window.zxProjection?.refresh();window.zxRestore?.();repaint()
+  }
+  cancel.onclick=()=>dlg.close()
+  undo.onclick=()=>run(true)
+  ok.onclick=()=>{
+   if(confirming)return run(false)
+   confirming=true;scope.disabled=true;undo.hidden=true
+   message.textContent='再次确认清除'+(plan.all?'全课':'本题')+'？ '+message.textContent
+   ok.textContent='确认清除';cancel.focus()
+  }
+  scope.onchange=draw
+  dlg.onclose=()=>dlg.remove()
+  document.body.append(dlg);dlg.showModal();draw();cancel.focus()
+ }
+
  function bind(){
   if(!$('#prints')){
    const target=document.createElement('div')
    target.id='prints';document.body.append(target)
   }
   $('#wipe').textContent='清当前图';$('#wipe').onclick=()=>clear(false)
-  for(const [title,fn] of [['清整题',()=>clear(true)],['找回旧墨',legacy]]){
-   const b=document.createElement('button');b.textContent=title;b.onclick=fn;$('#zxTray').append(b)
+  for(const [title,fn] of [['清整题',()=>clear(true)],['找回旧墨',legacy],['清除旧墨',manageLegacy]]){
+   const b=document.createElement('button');b.textContent=title;if(fn===manageLegacy)b.id='zxClearOld';b.onclick=fn;$('#zxTray').append(b)
   }
   $('#undoInk').onclick=undo
   $('#exportBtn').onclick=openPDF
@@ -238,13 +294,13 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  if(document.readyState==='complete')setTimeout(bind,0)
  else addEventListener('load',()=>setTimeout(bind,0))
  for(const ev of ['click','keydown','input'])document.addEventListener(ev,e=>{
-  if(e.target.closest?.('#zxDisplay,#zxWake,#zxOriginal,#splitter,#btn-projector,#zoom,#zxNotes,#zxNotebook,.atlasPDF,#exportBtn,.zxTheme'))return
+  if(e.target.closest?.('#zxOldInk,#zxClearOld,#moreInk,#zxDisplay,#zxWake,#zxOriginal,#splitter,#btn-projector,#zoom,#zxNotes,#zxNotebook,.atlasPDF,#exportBtn,.zxTheme'))return
   persist()
   if(ev!=='input'&&hasVisible()&&!e.target.closest?.('#pens,#overlay,#paper,#slate,#gl,#plot,.zxDemo canvas'))snapshot()
   setTimeout(()=>{sync();schedule()},0)
  },true)
  function hasVisible(){return !!active&&has(active)}
- document.addEventListener('pointerup',e=>{if(!e.target.closest?.('#zxNotebook,.atlasPDF,#pens,#exportBtn'))schedule()},true)
+ document.addEventListener('pointerup',e=>{if(!e.target.closest?.('#zxOldInk,#zxClearOld,#moreInk,#zxNotebook,.atlasPDF,#pens,#exportBtn'))schedule()},true)
  addEventListener('pagehide',()=>{finishInk();persist();window.zxFlush()})
  document.addEventListener('visibilitychange',()=>{if(document.hidden){finishInk();persist();window.zxFlush()}})
  zxTheme.listen(()=>{repaint()})
@@ -518,6 +574,10 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   }
   function dimensions(){
    const css=getComputedStyle(main),pad=parseFloat(css.paddingLeft),gap=solid?6:parseFloat(css.columnGap)||6
+   if(!solid){
+    main.style.setProperty('--zx-top',css.paddingTop)
+    main.style.setProperty('--zx-bottom',css.paddingBottom)
+   }
    W=main.clientWidth-pad-parseFloat(css.paddingRight)-gap
    kind=arrangement()
    page=atlas.layout().base+'/'+kind
@@ -531,6 +591,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   function update(){
    raf=0
    const {gap,pad}=dimensions(),l=atlas.layout(),saved=l.saved
+   if(drag&&interrupted())cancel()
    shown=saved?.level??level;font(shown)
    btn.textContent='字号 · '+names[shown]
    const natural=solid?(kind==='solution'?Math.min(.52,780/W):Math.min(innerWidth<=1180 ? .42 : .44,680/W)):tri ? .44 : .43
@@ -609,6 +670,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   }
   wake.onclick=()=>clean(false)
   function menu(){
+   cancel()
    update()
    dialog.innerHTML='<b>字号　'+names[shown]+'</b><div>'+names.map((n,i)=>'<button aria-pressed="'+(i===shown)+'">'+n+'</button>').join('')+'<button>恢复默认</button></div><b>分栏　'+(cols?bar.getAttribute('aria-valuetext'):'当前单栏')+'</b><div><button>恢复比例</button><button>设为本课默认</button></div><small>图形缩放请用图区的缩放控件，字号只调整文字。</small><div><button class="primary">'+(wake.hidden?'纯净投影':'退出纯净')+'</button><button>完成</button></div><details><summary>扩展显示指引</summary><small>连接外屏后在系统显示设置选择扩展，将课程窗口移到外屏，再开启全屏和纯净投影。镜像模式保持原屏比例，屏幕比例不同时系统可能留黑边，网页无法消除。</small></details>'
    const buttons=dialog.querySelectorAll('button')
@@ -649,23 +711,37 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   }
   function cancel(){
    if(!drag)return
-   const {id}=drag;drag=null;bar.style.translate='';bar.classList.remove('drag')
+   const {id}=drag;drag=null;bar.style.translate='';bar.removeAttribute('data-zx-dragging')
    if(bar.hasPointerCapture(id))bar.releasePointerCapture(id)
   }
+  function identity(){
+   const a=atlas.describe()
+   return JSON.stringify([atlas.layout().base,a?.branch,a?.legacy,arrangement(),main.clientWidth,main.clientHeight])
+  }
+  function interrupted(){
+   return !cols||main.hasAttribute('data-writing')||drag.origin!==identity()||!!$('dialog[open]')
+  }
+  for(const event of ['blur','pagehide','orientationchange'])addEventListener(event,cancel)
+  for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,cancel)
+  document.addEventListener('visibilitychange',cancel)
+  document.addEventListener('fullscreenchange',cancel)
+  new MutationObserver(()=>{if(drag&&interrupted())cancel()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','data-writing','data-mode','data-page','data-columns']})
   function pointer(e){
    if(e.type==='pointerdown'&&drag&&e.pointerId!==drag.id){cancel();return}
+   if(drag&&e.pointerId===drag.id&&e.target!==bar&&e.type!=='pointermove'){cancel();return}
    if(e.target!==bar)return
    e.stopImmediatePropagation();e.preventDefault()
    if(e.type==='pointerdown'){
-    if(!e.isPrimary||e.button!==0||main.hasAttribute('data-writing'))return
-    bar.focus({preventScroll:true});bar.setPointerCapture(e.pointerId);bar.classList.add('drag')
-    drag={id:e.pointerId,start:e.clientX,w:left.getBoundingClientRect().width,page}
+    if(!cols||!e.isPrimary||e.button!==0||main.hasAttribute('data-writing'))return
+    bar.focus({preventScroll:true});bar.setPointerCapture(e.pointerId);bar.setAttribute('data-zx-dragging','')
+    drag={id:e.pointerId,start:e.clientX,w:left.getBoundingClientRect().width,page,origin:identity()}
    }else if(drag&&drag.id===e.pointerId){
+    if(e.type!=='pointermove'&&e.type!=='pointerup'||interrupted()){cancel();return}
     const {start,w,page:old}=drag,x=clamp(w+e.clientX-start)
     if(e.type==='pointermove'){bar.style.translate=(x-w)+'px';return}
     cancel()
     if(e.type!=='pointerup'||old!==page)return
-    if(Math.abs(x-w)>2)setRatio(x/W)
+    if(Math.abs(x-w)>1){lastTap=0;setRatio(x/W)}
     else if(Date.now()-lastTap<350){lastTap=0;reset()}else lastTap=Date.now()
    }
   }
@@ -674,6 +750,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   bar.onkeydown=e=>{
    if(!['Home','ArrowLeft','ArrowRight'].includes(e.key))return
    e.preventDefault();e.stopPropagation()
+   cancel();if(main.hasAttribute('data-writing')||!cols)return
    if(e.key==='Home')reset();else setRatio(clamp(left.getBoundingClientRect().width+(e.key==='ArrowLeft'?-12:12))/W)
   }
   function tools(){main.toggleAttribute('data-writing',$('#overlay').style.pointerEvents==='auto'||main.classList.contains('zxTap'))}
@@ -682,13 +759,13 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   new MutationObserver(queue).observe(left,{childList:true,subtree:true})
   new ResizeObserver(queue).observe(main)
   addEventListener('resize',()=>{cancel();queue()})
-  addEventListener('keydown',e=>{if(e.key==='Escape'&&!wake.hidden&&!dialog.open)clean(false)})
+  addEventListener('keydown',e=>{if(drag&&e.key==='Escape')cancel();else if(e.key==='Escape'&&!wake.hidden&&!dialog.open)clean(false)})
   document.fonts.ready.then(queue)
   zxTheme.listen(queue)
-  window.zxProjection={queue,record:()=>({level:shown,ratio,w:main.clientWidth,h:main.clientHeight,vw:innerWidth,vh:innerHeight,kind,scroll:['#content','#sheet','#board','#triQuestion','.q-card','.sollist'].map(s=>$(s)?.scrollTop||0)})}
+  window.zxProjection={queue,refresh(){token=null;update()},record:()=>({level:shown,ratio,w:main.clientWidth,h:main.clientHeight,vw:innerWidth,vh:innerHeight,kind,scroll:['#content','#sheet','#board','#triQuestion','.q-card','.sollist'].map(s=>$(s)?.scrollTop||0)})}
   update()
  }
-})("tri")
+})("sine")
 ;(function installBook(course){
 const $=s=>document.querySelector(s),W=1024,block=512,uid=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random()
 const session=uid(),solid=course==='poly'||course==='rev',tri=course==='tri'
@@ -826,7 +903,11 @@ function finish(discard=false){
   active=null;refresh()
  }
 }
-function reset(){finish();for(const id of fingers.keys())if(board.hasPointerCapture(id))board.releasePointerCapture(id);fingers.clear();space=false}
+function release(){
+ for(const id of fingers.keys())if(board.hasPointerCapture(id))board.releasePointerCapture(id)
+ fingers.clear()
+}
+function reset(){finish();release();space=false}
 function point(e){
  const r=board.getBoundingClientRect()
  return [e.clientX-r.x,e.clientY-r.y]
@@ -848,8 +929,8 @@ function input(){
   board.focus({preventScroll:true})
   if(!loaded||e.button>1||!scale)return
   const kind=e.pointerType,id=e.pointerId
-  if(kind==='touch'&&(performance.now()<palm||active?.kind==='pen'))return
-  if(kind==='pen'){finish(active?.kind==='touch'&&performance.now()-active.start<180);fingers.clear()}
+  if(kind==='touch'&&(performance.now()<palm||active?.kind==='pen')){e.preventDefault();return}
+  if(kind==='pen'){finish(active?.kind==='touch'&&performance.now()-active.start<180);release()}
   board.setPointerCapture(id);fingers.set(id,point(e))
   if(fingers.size>1){finish(active?.kind==='touch'&&performance.now()-active.start<180);return}
   if(space||e.button===1||tool==='hand'||book.only&&kind!=='pen')return
@@ -860,6 +941,7 @@ function input(){
   if(!fingers.has(e.pointerId))return
   const [x,y,d]=gesture();fingers.set(e.pointerId,point(e))
   if(active){
+   if(active.pointer!==e.pointerId)return
    const samples=e.getCoalescedEvents?.()
    for(const t of samples?.length?samples:[e])sample(t)
    refresh()
@@ -1096,14 +1178,25 @@ function setup(){
  root.innerHTML=`<style>
  *{box-sizing:border-box}
  section{height:100%;display:flex;flex-direction:column;font:15px/1.35 "Microsoft YaHei",sans-serif}
- nav,fieldset{display:flex;align-items:center;gap:6px;margin:0;padding:6px 9px;border:none;min-width:0;overflow:auto;background:var(--zx-card,#101e2e)}
- fieldset{border-bottom:1px solid var(--zx-edge,#2d4152)}
+ :host,nav,fieldset,canvas,button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+ input,select,label,output,a,#results{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+ nav,fieldset{touch-action:pan-x;display:flex;align-items:center;gap:6px;margin:0;padding:6px 9px;border:none;min-width:0;overflow:auto;background:var(--zx-card,#101e2e)}
+ fieldset{gap:3px;border-bottom:1px solid var(--zx-edge,#2d4152)}
  button,select,label{background:transparent;border:1px solid var(--zx-edge,#405568);color:inherit;min-height:40px;padding:0 11px;border-radius:9px;white-space:nowrap;font:inherit;cursor:pointer;flex:none;display:inline-flex;align-items:center}
  select{background:var(--zx-card,#101e2e);max-width:155px;flex:1;min-width:80px}
  button:hover,button[aria-pressed=true],#back{border-color:var(--zx-main,#75f4c8);background:var(--zx-grid,#183c41)}
  button:disabled{opacity:.42}
  #back{width:72px;height:44px;justify-content:center;padding:0;font-weight:bold;color:var(--zx-main,#75f4c8)}
- [data-slot]{font-size:21px}
+ [data-slot]{font-size:22px;justify-content:center;padding:0;width:44px;height:44px;touch-action:manipulation}
+ button:focus-visible,label:focus-within{outline:2px solid var(--zx-main,#75f4c8);outline-offset:1px}
+ #printOptions{justify-content:flex-end}
+ @media(max-width:1060px){button,select,label{padding-inline:8px}#actions{padding-inline:6px}}
+ @media(max-width:880px){
+  nav,fieldset{gap:3px;padding-inline:5px;font-size:14px}
+  button,select,label{padding-inline:6px}
+  output{overflow:hidden;text-overflow:ellipsis;min-width:52px}
+  #pos{font-size:12px}
+ }
  output{margin-left:auto;color:var(--zx-main,#75f4c8);white-space:nowrap}
  canvas{width:100%;height:0;min-height:0;flex:1;touch-action:none;cursor:crosshair}
  #pos{font-size:13px;white-space:nowrap}
@@ -1112,13 +1205,29 @@ function setup(){
  #results{max-height:12vh;overflow:auto}
  </style>
  <section><nav><button id="back">回课堂</button><button id="link">关联本页</button><select aria-label="笔记关联位置"></select><button id="jump">定位</button><button id="return">返回来源</button><button id="continue">继续书写</button><button id="backup">下载备份</button><label>导入<input type="file" accept=".json" hidden></label><output role="status"></output><button hidden id="cancel">取消</button></nav>
- <fieldset id="actions">${['橙','绿','红','墨'].map((n,i)=>'<button data-tool="pen" aria-label="'+n+'笔" data-slot="'+i+'">●</button>').join('')}
- <button data-tool="marker">荧光</button><button data-tool="erase">橡皮</button><button data-tool="hand">拖动</button><button id="only">仅笔</button><button id="undo">撤销</button><button id="grid">网格</button><button id="pdf">整本 PDF</button><button id="mixed">有迹讲义＋笔记</button><button id="print">打印</button><button id="printAll">混合打印</button><button id="pos" title="恢复原比例"></button></fieldset>
+ <fieldset id="actions">${['橙','绿','红','墨','蓝'].map((n,i)=>'<button data-tool="pen" aria-label="'+n+'笔" data-slot="'+i+'">●</button>').join('')}
+ <button data-tool="marker">荧光</button><button data-tool="erase">橡皮</button><button data-tool="hand">拖动</button><button id="only">仅笔</button><button id="undo">撤销</button><button id="grid">网格</button><button id="pdf">整本 PDF</button><button id="mixed">有迹讲义＋笔记</button><button id="morePrint" aria-expanded="false" aria-controls="printOptions" hidden>更多</button><button id="print">打印</button><button id="printAll">混合打印</button><button id="pos" title="恢复原比例"></button></fieldset>
+ <fieldset id="printOptions" hidden></fieldset>
  <div id="results"></div><canvas tabindex="0" aria-label="纵向笔记书写区"></canvas></section>`
+ window.zxGuardInput(root)
+ const options=get('#printOptions'),more=get('#morePrint'),media=matchMedia('(max-width:980px)')
+ function togglePrint(show){
+  options.hidden=!show;more.setAttribute('aria-expanded',String(show))
+ }
+ function arrangePrint(){
+  togglePrint(false);more.hidden=!media.matches
+  const actions=[get('#mixed'),get('#print'),get('#printAll')]
+  if(media.matches)options.append(...actions)
+  else more.after(...actions)
+ }
+ arrangePrint();media.addEventListener('change',arrangePrint)
+ more.onclick=()=>togglePrint(options.hidden)
+ options.addEventListener('click',()=>{togglePrint(false);more.focus()},true)
+ panel.addEventListener('close',()=>togglePrint(false))
  board=get('canvas');ctx=board.getContext('2d')
  new ResizeObserver(()=>{reset();refresh()}).observe(board)
  button.onclick=()=>enter()
- get('#back').onclick=close;panel.oncancel=e=>{e.preventDefault();if(get('#cancel').hidden) close();else get('#cancel').click()}
+ get('#back').onclick=close;panel.oncancel=e=>{e.preventDefault();if(!options.hidden){togglePrint(false);more.focus()}else if(get('#cancel').hidden) close();else get('#cancel').click()}
  get('#link').onclick=()=>{if(!loaded)return;book.links.push({...source,y:book.y});links();get('select').selectedIndex=book.links.length-1;save()}
  get('select').onchange=e=>{if(book.links.length)move(0,book.links[e.target.selectedIndex].y)}
  get('#jump').onclick=()=>move(0,book.links[get('select').selectedIndex].y)
@@ -1135,9 +1244,9 @@ function setup(){
    const file=JSON.parse(await e.target.files[0].text())
    if(await checksum(file.data)!==file.checksum)throw Error()
    const v=JSON.parse(file.data)
-   const validStroke=s=>['pen','marker','erase'].includes(s.tool)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<4&&
-    s.width>0&&s.width<=64&&Number.isFinite(s.lo)&&Number.isFinite(s.hi)&&s.lo>=-1e7&&s.hi>=s.lo&&s.hi<1e7&&
-    Array.isArray(s.points)&&s.points.length&&s.points.every(a=>Array.isArray(a)&&Number.isFinite(a[0])&&Number.isFinite(a[1]))
+   const validStroke=s=>['pen','marker','erase'].includes(s.tool)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<zxPalette.themes.dark.pen.length&&
+    Number.isFinite(s.width)&&s.width>0&&s.width<=64&&Number.isFinite(s.lo)&&Number.isFinite(s.hi)&&s.lo>=-1e7&&s.hi>=s.lo&&s.hi<1e7&&
+    Array.isArray(s.points)&&s.points.length&&s.points.every(a=>Array.isArray(a)&&a.length>=2&&a.length<=4&&Number.isFinite(a[0])&&Number.isFinite(a[1]))
    if(v.course!==course||v.version!==1||!Array.isArray(v.strokes)||!v.strokes.every(validStroke)||
       !Array.isArray(v.book?.links)||v.book.links.some(l=>typeof l.lessonId!=='string'||!Number.isFinite(l.y)||!l.view))throw Error()
    if(!confirm('将备份追加至本课笔记末尾，保留原有内容？'))return
@@ -1160,7 +1269,8 @@ for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
  if(ev==='keydown'&&e.ctrlKey&&e.key==='z')get('#undo').click()
  e.stopImmediatePropagation()
 },true)
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&open()){reset();save()}})
 for(const ev of ['blur','pagehide'])addEventListener(ev,()=>{if(open()){reset();save()}})
 addEventListener('load',setup)
 }
-)("tri")
+)("sine")

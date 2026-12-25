@@ -26,16 +26,21 @@ function makeStage(gl,stage){
   cam.left=-fit*w/(2*m);cam.right=-cam.left;cam.top=fit*h/(2*m);cam.bottom=-cam.top
   cam.updateProjectionMatrix();dirty=true
  }
+ const lensBatch=window.zxLensBatch(cam),labelPoint=V()
  function capture(){
+  if(lensBatch()){dirty=true;return}
+  paint()
+ }
+ function paint(){
   if(!gl.clientWidth||!gl.clientHeight)return
   cam.position.set(45*sin(s.theta)*cos(s.phi),45*sin(s.phi),45*cos(s.theta)*cos(s.phi))
   cam.lookAt(0,0,0);cam.updateMatrixWorld()
   window.zxMedia.three(renderer,world,cam)
   const w=gl.clientWidth,h=gl.clientHeight,taken=[]
   for(const [p,el] of items){
-   let v=V(...p).applyMatrix4(root.matrixWorld).project(cam)
+   let v=labelPoint.set(...p).applyMatrix4(root.matrixWorld).project(cam)
    let x=(v.x+1)*w/2,y=(1-v.y)*h/2
-   if(x<0||y<0||x>w||y>h){el.style.display='none';continue}
+   if(x<0||y<0||x>w||y>h){if(el.style.display!=='none')el.style.display='none';continue}
    if(el.style.display!=='block')el.style.display='block'
    const dx=hypot(p[0],p[2])<1e-7?-14:x>w/2?14:-14
    x=max(18,min(w-18,x+dx));y-=10
@@ -46,7 +51,7 @@ function makeStage(gl,stage){
  }
  function update(dt){
   if(!locked&&spin&&self.speed&&!drag&&performance.now()>hold){s.theta+=dt*self.speed*PI/180;dirty=true}
-  if(dirty)capture()
+  if(dirty)paint()
  }
  let previousFit=-1,hold=0
  gl.onpointerdown=e=>{if(locked||e.button!==0)return;drag=[e.pointerId,e.clientX,e.clientY,e.clientX,e.clientY];gl.setPointerCapture(e.pointerId)}
@@ -211,9 +216,11 @@ function makeStage(gl,stage){
  }
  // Orthographic view. Solve n · view = 0 for the conical wall, then
  // clip the visible and hidden intervals to the generated sweep.
+ const curvePoint=V(),direction=V()
+ world.userData.curveRevision=0
  world.userData.curves=(project,stroke,id)=>{
-  const d=cam.position.clone().normalize(),az=Math.atan2(d.z,d.x)
-  const xy=p=>project(V(...p).applyMatrix4(root.matrixWorld))
+  const d=direction.copy(cam.position).normalize(),az=Math.atan2(d.z,d.x)
+  const xy=p=>project(curvePoint.set(...p).applyMatrix4(root.matrixWorld))
   const ink=id==='dark'?'#e6f6ff':id==='paper'?'#263f55':'#173650'
   for(const m of root.children){
    const {circle,axisDash}=m.userData
@@ -270,6 +277,7 @@ function makeStage(gl,stage){
  }
  self.measure=classify
  function renderFrame(f){
+  world.userData.curveRevision++
   frame=f
   start(f.lesson.id);root.position.set(0,0,0);readout=''
   const {lesson:L,params:t,kind:k}=f,{n}=L,{p,prop,stage:j}=t
