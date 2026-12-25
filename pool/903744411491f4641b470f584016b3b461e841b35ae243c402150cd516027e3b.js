@@ -1,5 +1,5 @@
-import {handout} from './handout.js?v=ex55'
-export function createDesk({stage3d,quiz,state,ui,LESSONS}){
+
+function createDesk({stage3d,quiz,state,ui,LESSONS}){
 const id=v=>document.getElementById(v)
 const [main,stage,plot,overlay,paper,slate,nib,pencil,rub,penOnly,sizes,colors,undoInk,modes,content]=
  'main stage gl overlay paper slate nib pencil rub penOnly sizes colors undoInk modes content'.split(' ').map(id)
@@ -24,7 +24,7 @@ visibilityButton.onclick=()=>showInk(overlay.style.opacity==='0')
 showInk(true)
 const ctxInk=overlay.getContext('2d')
 let onlyPen=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-try{const stored=localStorage.getItem(window.zxPrefix+'poly51.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
+try{const stored=localStorage.getItem(window.zxPrefix+'rev59.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
 let diameter=36
 function selectRadius(d){
  diameter=d;nib.style.width=nib.style.height=d+'px'
@@ -35,7 +35,7 @@ selectRadius(36)
 penOnly.setAttribute('aria-pressed',onlyPen)
 penOnly.onclick=()=>{
  finishInk();onlyPen=!onlyPen;penOnly.setAttribute('aria-pressed',onlyPen)
- try{localStorage.setItem(window.zxPrefix+'poly51.penOnly',onlyPen?'1':'0')}catch{}
+ try{localStorage.setItem(window.zxPrefix+'rev59.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
 const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s,c)=>trace(s,0,true,c),
@@ -136,7 +136,7 @@ for(const el of [paper,overlay,slate]){
   if(!accepted(e))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  atlas.sync()
+  atlas.sync();if(atlas.frozen())return
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,slot:color,c:fluorescent?"#ffbf38":tone[color]}
   sample(e);buttonsInk()
  }
@@ -301,6 +301,7 @@ function enter(f){
  page=f.lesson.id
  hasLab=f.kind!=='quiz'&&!main.classList.contains('wide')
  const v=saved.get(page)
+ if(f.lesson.extra&&v){v.shown=[];v.all=false;v.step=0;if(v.params.stage&&!viewLocked()&&!layers.get(page)?.length){v.params={...f.params};v.scroll=0};v.params.stage=0}
  zoomLab=v?.zoomLab??1;panX=v?.panX??0;panY=v?.panY??0
  setMode(v?.mode||'guide',false)
  for(const k of v?.shown||[])ui.syncSteps(v.step,k)

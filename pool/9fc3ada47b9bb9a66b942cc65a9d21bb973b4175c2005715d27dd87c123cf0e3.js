@@ -178,9 +178,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
   env.add(fillLight);
 
   // 透视地网
-  const grid = new THREE.GridHelper(26, 26, 0x4b718c, 0x35536e);
-  grid.material.transparent = true;
-  grid.material.opacity = .08;
+  const grid = window.zxFloor(scene, 26, 26);
   grid.position.y = -0.012;
   env.add(grid);
 
@@ -627,6 +625,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     }
 
     scene.userData.parts=builtParts;
+    scene.userData.regularPyramid=frame.lesson.id==='pyr-reg';
     rebuildLabels(frame);
 
     if (lessonChanged) {

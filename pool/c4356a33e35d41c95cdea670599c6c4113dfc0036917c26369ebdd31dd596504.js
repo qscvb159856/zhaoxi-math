@@ -98,10 +98,10 @@ for(const el of [overlay]){
   if(end){const done=stroke;stroke=null;atlas.commit(done);nib.hidden=true}
  }
  el.onpointerdown=e=>{
-  if(!accepted(e)||(freeMode&&el===paper))return
+  if(!accepted(e))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  atlas.sync()
+  atlas.sync();if(atlas.frozen())return
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,slot:color,c:fluorescent?"#ffbf38":tone[color]}
   sample(e);buttonsInk()
  }
@@ -308,7 +308,7 @@ function makePDF(images){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement
-   if(!node.data.trim()||el.closest('svg,[hidden],#lens,.katex-mathml'))continue
+   if(!node.data.trim()||el.closest('svg,[hidden],#lens,#control,#presets,.katex-mathml'))continue
    const s=getComputedStyle(el)
    if(s.visibility==='hidden')continue
    range.selectNodeContents(node)
@@ -329,8 +329,8 @@ function makePDF(images){
  function panel(el){
   const a=rect(el)
   if(!a.width||!a.height)return
-  const factor=min(1,a.height/el.scrollHeight,a.width/el.scrollWidth)
-  if(factor<.999||el.scrollTop)panels.push([a.x,a.y,a.width,a.height,factor,el.scrollLeft,el.scrollTop,optional]);op('save');op('translate',a.x,a.y);op('scale',factor,factor);op('translate',el.scrollLeft-a.x,el.scrollTop-a.y)
+  const fixed=!!window.atlas?.layout().protected, factor=fixed?1:min(1,a.height/el.scrollHeight,a.width/el.scrollWidth)
+  if(!fixed&&(factor<.999||el.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,el.scrollLeft,el.scrollTop,optional]);op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',fixed?-a.x:el.scrollLeft-a.x,fixed?-a.y:el.scrollTop-a.y)
   for(const b of el.querySelectorAll('.opts button,.line'))box(b,b.matches('button')?'#152638':getComputedStyle(b).backgroundColor,8,'#293d52')
   glyphs(el)
   for(const img of el.querySelectorAll('img')){
@@ -342,10 +342,11 @@ function makePDF(images){
 
   for(const el of main.querySelectorAll('section')){
    box(el,'#101b29',16,'#293d52')
-   if(!freeMode||el.id!=='stage')panel(el)
+   if(el.querySelector('article')){panel($('triQuestion'));panel($('board'))}
+   else if(!freeMode)panel(el)
   }
   op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
-  return {ops,W,H,left:base.x,top:base.y}
+  return {details:window.zxDetails(ops,glyphs,main),ops,W,H,left:base.x,top:base.y}
  }
  atlas.pdf({capture,composite,makePDF});const btn=$('exportBtn'),link=document.createElement('a')
  link.download='三角形多解问题-课堂板书.pdf'

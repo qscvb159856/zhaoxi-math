@@ -15,7 +15,7 @@ function storeFrame(){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement
-   if(!node.data.trim()||el.closest('svg,[hidden],#lens,.katex-mathml'))continue
+   if(!node.data.trim()||el.closest('svg,[hidden],#lens,.answerBox,.feedback,#control,#presets,.katex-mathml'))continue
    const s=getComputedStyle(el)
    if(s.visibility==='hidden')continue
    range.selectNodeContents(node)
@@ -47,8 +47,8 @@ function storeFrame(){
  function panel(el){
   const a=rect(el)
   if(!a.width||!a.height)return
-  const factor=min(1,a.height/el.scrollHeight,a.width/el.scrollWidth)
-  if(factor<.999||el.scrollTop)panels.push([a.x,a.y,a.width,a.height,factor,el.scrollLeft,el.scrollTop,optional]);op('save');op('translate',a.x,a.y);op('scale',factor,factor);op('translate',el.scrollLeft-a.x,el.scrollTop-a.y)
+  const fixed=!!window.atlas?.layout().protected, factor=fixed?1:min(1,a.height/el.scrollHeight,a.width/el.scrollWidth)
+  if(!fixed&&(factor<.999||el.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,el.scrollLeft,el.scrollTop,optional]);op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',fixed?-a.x:el.scrollLeft-a.x,fixed?-a.y:el.scrollTop-a.y)
   for(const b of el.querySelectorAll('.opts button,.line'))box(b,b.matches('button')?'#152638':getComputedStyle(b).backgroundColor,8,'#293d52')
   glyphs(el)
   for(const img of el.querySelectorAll('img')){
@@ -71,11 +71,11 @@ function storeFrame(){
   for(const el of [cue,read]){box(el,'#101d2c');glyphs(el)}
  }
  optional=true
- if(k&&!freeMode&&!annotating)panel(board)
+ if((k||page===2||page===27)&&!freeMode&&!annotating)panel(board)
  if(hasLab&&!freeMode){for(const b of rulers.children)box(b,'#132736',8);glyphs(rulers)}
  optional=false
  if(zxMedia.recording||hasMarks(inkKey()))op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
- frames.set(inkKey(),{ops,W,H,left:base.x,top:base.y,key:inkKey(),id:page})
+ frames.set(inkKey(),{details:window.zxDetails(ops,glyphs,main),ops,W,H,left:base.x,top:base.y,key:inkKey(),id:page})
 }
 async function composite(frame,include){
  const {ops,W,H,left,top}=frame
@@ -180,41 +180,5 @@ function clearPrint(){
  prints.replaceChildren()
 }
 window.addEventListener('afterprint',clearPrint)
-async function exportLesson(backup=false){
- if(printAction.disabled)return
- const include=withSteps.checked,single=pdfBox.querySelector('[value=single]').checked
- const ids=single?[page]:usedPages()
- if(!ids.length)return
- printAction.disabled=fallback.disabled=true
- pdfLink.hidden=true
- try{
- await document.fonts.ready
- await Promise.all([...sheet.querySelectorAll('img')].map(img=>img.decode()))
- storeFrame()
- const images=[]
- for(const id of ids){
-  const keys=[id,'note'+id,'black'+id]
-  const candidates=keys.filter(hasMarks)
-  const active=freePages.has(id)?keys[2]:markedPages.has(id)?keys[1]:id
-  const key=single?inkKey():candidates.includes(active)||!candidates.length?active:candidates.at(-1)
-  const frame=frames.get(key)
-  if(!frame)throw Error('请返回第 '+(order.indexOf(id)+1)+' 页后重试')
-  pdfStatus.textContent='正在合成 '+(images.length+1)+' / '+ids.length
-  await new Promise(r=>setTimeout(r,12))
-  images.push(await composite(frame,include))
- }
- if(backup){
-  clearPrint()
-  for(const {blob} of images){const img=new Image();img.src=URL.createObjectURL(blob);prints.append(img);await img.decode()}
-  pdfBox.close();window.print()
- }else{
-  if(pdfLink.href)URL.revokeObjectURL(pdfLink.href)
-  const link=document.createElement('a')
-  link.href=pdfLink.href=URL.createObjectURL(makePDF(images))
-  link.download='正弦定理-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
-  pdfStatus.textContent='已生成 '+images.length+' 页。若未自动下载，请点下方链接。';pdfLink.hidden=false
- }
- }catch(err){console.error(err);pdfStatus.textContent='导出未完成，'+(err.message||'请尝试仅导出当前页')}
- finally{printAction.disabled=fallback.disabled=false}
-}
+
 window.atlas.pdf({capture(){storeFrame();return frames.get(inkKey())},composite,makePDF})

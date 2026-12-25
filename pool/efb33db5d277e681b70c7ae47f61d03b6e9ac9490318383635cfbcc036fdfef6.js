@@ -8,6 +8,50 @@ window.zxPath=class{
  static build({d,ops}){const p=d?new Path2D(d):new Path2D();for(const [fn,args] of ops)p[fn](...args);return p}
 }
 // One history per question and mode. Each stroke owns clipped regions.
+// Preserve the overview and add readable detail pages from the same capture.
+// Break only between complete rows of glyphs, math boxes and figures.
+window.zxDetails=function(ops,glyphs,main){
+ if(!zxMedia.recording)return []
+ const pages=[]
+ for(const el of main.querySelectorAll('#content:not(:has(>.q-card)),#sheet,#board,.sollist,#triQuestion,#content>.q-card')){
+  if(!el.clientHeight)continue
+  const outer=el.closest('#content')
+  if(el.scrollHeight<=el.clientHeight+2&&(!outer||outer.scrollHeight<=outer.clientHeight+2))continue
+  const r=el.getBoundingClientRect(),ranges=[],start=ops.length
+  const add=b=>{if(b.width&&b.height)ranges.push([b.top,b.bottom])}
+  const range=document.createRange(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+  for(let n; n=walker.nextNode();){
+   if(!n.data.trim()||n.parentElement.closest('.katex,.solstep:not(.revealed),svg,button:not(.opt-btn):not(.opts button)'))continue
+   range.selectNodeContents(n)
+   for(const b of range.getClientRects())add(b)
+  }
+  for(const atom of el.querySelectorAll('.katex,m,f,svg:not(.katex svg),img'))add(atom.getBoundingClientRect())
+  glyphs(el)
+  for(const img of el.querySelectorAll('img')){
+   const b=img.getBoundingClientRect()
+   if(b.width&&b.height)ops.push([false,'image',[img.src,b.x,b.y,b.width,b.height]])
+  }
+  const commands=ops.splice(start)
+  if(!commands.length)continue
+  const lines=[]
+  for(const [a,b] of ranges.sort((a,b)=>a[0]-b[0])){
+   const last=lines.at(-1)
+   if(last&&a<last[1])last[1]=Math.max(last[1],b)
+   else lines.push([a,b])
+  }
+  const W=Math.max(r.width,el.scrollWidth)+32,limit=Math.max(390,W*.86)
+  for(let i=0;i<lines.length;){
+   const top=lines[i][0]
+   let bottom=lines[i++][1]
+   while(i<lines.length&&lines[i][1]-top<=limit)bottom=lines[i++][1]
+   const H=bottom-top+32
+   if(!commands.some(([,type,v])=>type==='text'&&v[4]>=top&&v[4]<=bottom||type==='image'&&v[2]>=top&&v[2]<=bottom))continue
+   pages.push({W,H,left:0,top:0,optional:el.matches('#board,.sollist'),
+    ops:[[false,'save',[]],[false,'clipBox',[0,15,W,H-30]],[false,'translate',[16-r.left+el.scrollLeft,16-top]],...commands,[false,'restore',[]]]})
+  }
+ }
+ return pages
+}
 window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyView,paint}){
  const data=window.zxInk,$=s=>document.querySelector(s),prefix='atlas2/',views='views2/'
  let active,busy=false,seq=Date.now(),undoClear,live,timer,exporting=false
@@ -15,6 +59,62 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  const list=(id=active?.base)=>data.get(id)||[]
  const visible=(v,a=active)=>v.part==='left'||v.branch===a.branch
  const has=a=>list(a.base).some(v=>visible(v,a)&&!v.erase)
+ // Layout copies use separate history, view and frame keys. Never migrate a legacy key.
+ const rootOf=a=>prefix+a.page+'/'+a.mode
+ const versions=root=>data.get('copies/'+root)||[root]
+ const pinned=new Set([...data.keys()].filter(k=>String(k).startsWith(prefix)&&data.get(k)?.length))
+ function legacyInk(a){
+  if([a.legacy,'highlight:'+a.legacy].some(k=>data.get(k)?.length))return true
+  if(a.tri)for(const [k,v] of data){
+   if(v?.length&&String(k).replace(/^highlight:/,'').startsWith(a.page+'-'))return true
+  }
+  return false
+ }
+ function layout(){
+  if(!active)return {versions:[]}
+  const root=rootOf(active),{base,branch}=active,saved=data.get('layout/'+base)
+  const protectedInk=!!(list().length||base===root&&legacyInk(active))
+  return {root,base,branch,saved,versions:versions(root),protected:protectedInk}
+ }
+ function frozen(){
+  if(!active)return false
+  const l=layout(),v=l.saved
+  if(!l.protected)return false
+  return pinned.has(l.base)||!v||v.w!==main.clientWidth||v.h!==main.clientHeight||v.vw!==innerWidth||v.vh!==innerHeight
+ }
+ function remember(){
+  if(!active||frozen())return
+  if(!list().length){
+   const info=window.zxProjection?.record()
+   if(info)data.set('layout/'+active.base,{...info,...bounds(),view:readView(),branch:active.branch})
+  }
+  window.zxProjection?.queue()
+ }
+ function select(id){
+  finishInk()
+  const l=layout()
+  if(!l.versions.includes(id))return
+  data.set('selected/'+l.root,id)
+  sync();window.zxSave();window.zxFlush()
+ }
+ function fork(){
+  if(!frozen())snapshot()
+  const l=layout(),id=l.root+'~'+Date.now().toString(36)
+  pinned.add(l.base)
+  data.set('copies/'+l.root,[...l.versions,id])
+  select(id)
+ }
+ async function original(){
+  const a={...active}
+  if(await get(key()))return sheet(a)
+  const old=data.get(a.legacy)||[],sample=old.find(s=>s.p&&s.w&&s.h)
+  if(a.base!==rootOf(a)||!sample)throw Error('无底图')
+  const c=document.createElement('canvas');c.width=sample.w;c.height=sample.h
+  const g=c.getContext('2d')
+  for(const s of old.slice(old.findLastIndex(v=>v.clear)+1))if(s.p?.length)paint(s,g)
+  g.fillStyle=zxTheme.p.gold;g.font='16px sans-serif';g.fillText('旧墨缺少底图，无法精确定位',16,28)
+  return {blob:await new Promise(r=>c.toBlob(r))}
+ }
  function bounds(){
   const r=overlay.getBoundingClientRect(),b=$('#stagewrap,#lab:not([hidden]),#stage')||main.querySelectorAll('section')[1]
   const x=(b?.getBoundingClientRect().left-r.left)/r.width
@@ -29,7 +129,8 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   return [['left',0,0,a.split,a.cut],['notes',0,a.cut,a.split,1],['right',a.split,0,1,1]]
  }
  function commit(s){
-  if(!active||!s?.p.length)return
+  if(!active||!s?.p.length||frozen())return
+  remember()
   const {el,...body}=s,id=++seq,items=list()
   // A diagonal may cross two regions without ever touching the third one.
   const points=s.p.map(([x,y])=>[x/s.w,y/s.h])
@@ -48,29 +149,31 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    items.push({...body,id,part,clip:[x,y,X-x,Y-y],branch:active.branch})
   }
   data.set(active.base,items);undoClear=null;save()
-  if(!cache.has(key()))snapshot()
+  if(!cache.get(key())?.layout)snapshot()
  }
  function render(){
   if(!active)return
   for(const s of list())if(visible(s)&&s.p)paint(s)
  }
  function persist(){
-  if(!active||busy)return
+  if(!active||busy||frozen())return
   data.set(views+key(),{...active,...bounds(),view:readView()})
   window.zxSave()
  }
- function save(){persist();repaint();schedule()}
+ function save(){if(!list().length)data.delete('layout/'+active.base);window.zxProjection?.queue();persist();repaint();schedule()}
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>{persist();snapshot()},300)}
  function sync(restore=true){
   if(busy)return
   const a=describe()
   if(!a)return
-  a.base=prefix+a.page+'/'+a.mode
+  const root=rootOf(a)
+  a.base=data.get('selected/'+root)||root
   if(a.mode==='black')a.branch='黑板'
   if(active?.base===a.base&&active.branch===a.branch){Object.assign(active,a);return}
   busy=true
   try{
    finishInk();active={...a,...bounds()}
+   window.zxProjection?.queue()
    const old=data.get(views+key())
    if(restore&&old&&a.mode!=='black')applyView(old.view)
    window.zxExperiment?.mount(active,old?.view?.lab)
@@ -79,12 +182,15 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  }
  function marks(){return list().filter(v=>visible(v)&&v.text!==undefined)}
  function setMarks(items){
+  if(frozen())return
+  remember()
   const kept=list().filter(v=>!visible(v)||v.text===undefined)
   for(const item of items)if(!item.part)Object.assign(item,{id:++seq,part:item.fixed?'left':'notes',branch:active.branch})
   data.set(active.base,kept.concat(items));undoClear=null;save()
   queueMicrotask(()=>snapshot())
  }
  function undo(){
+  if(frozen())return
   finishInk()
   if(undoClear?.key===key()){
    for(const [k,v] of undoClear.entries)data.set(k,v)
@@ -97,19 +203,21 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   window.zxRestore();save()
  }
  function clear(all){
+  if(frozen())return alert('原版只读，请新建无墨副本。')
   finishInk()
   if(!confirm(all?'清除本题所有模式和选项的批注？':'清除当前图批注？其他选项及共享题干保留。'))return
   if(all&&!confirm('再次确认清除整题？可立即撤销。'))return
-  const entries=all?[...data].filter(([k])=>String(k).startsWith(prefix+active.page+'/')):[[active.base,list()]]
+  const entries=all?[...data].filter(([k])=>String(k).startsWith(prefix+active.page+'/')&&k===(data.get('selected/'+k.split('~')[0])||k.split('~')[0])):[[active.base,list()]]
   undoClear={key:key(),entries}
   for(const [k,v] of entries)data.set(k,all?[]:v.filter(i=>!visible(i)||i.part==='left'))
   window.zxRestore();save()
  }
  function legacy(){
+  if(frozen())return alert('原版只读，可在无墨副本找回。')
   const old=data.get(active.legacy)
   if(!old&&!data.has('highlight:'+active.legacy))return alert('本页当前模式没有旧批注')
   if(!confirm('将旧版整屏批注复制到当前图？原件保留。'))return
-  const v=list(),id=++seq
+  remember();const v=list(),id=++seq
   for(const s of (old||[]).slice((old||[]).findLastIndex(s=>s.clear)+1))v.push({...s,id,part:'legacy',branch:active.branch})
   for(const s of data.get('highlight:'+active.legacy)||[])v.push({...s,id,part:'notes',branch:active.branch})
   data.set(active.base,v);window.zxRestore();save()
@@ -130,7 +238,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  if(document.readyState==='complete')setTimeout(bind,0)
  else addEventListener('load',()=>setTimeout(bind,0))
  for(const ev of ['click','keydown','input'])document.addEventListener(ev,e=>{
-  if(e.target.closest?.('#zxNotes,#zxNotebook,.atlasPDF,#exportBtn,.zxTheme'))return
+  if(e.target.closest?.('#zxDisplay,#zxWake,#zxOriginal,#splitter,#btn-projector,#zoom,#zxNotes,#zxNotebook,.atlasPDF,#exportBtn,.zxTheme'))return
   persist()
   if(ev!=='input'&&hasVisible()&&!e.target.closest?.('#pens,#overlay,#paper,#slate,#gl,#plot,.zxDemo canvas'))snapshot()
   setTimeout(()=>{sync();schedule()},0)
@@ -149,6 +257,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  })
  async function snapshot(force=false){
   if(exporting&&!force)return
+  if(frozen())return get(key())
   if(!live||!active||!force&&!has(active))return
   const id=key()
   let frame
@@ -165,7 +274,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   const title=active.tri?'第 '+active.number+' 题':($('#ltitle,#sheet h2')?.innerText||'').trim().slice(0,25)
   frame.panels=frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
   frame.ops=frame.ops.filter(o=>o[1]!=="handwriting")
-  const item={theme:zxTheme.id,...active,...bounds(),frame,title}
+  const item={layout:data.get('layout/'+active.base),theme:zxTheme.id,...active,...bounds(),frame,title}
   cache.set(id,item)
   data.set('latest/'+active.base,active.branch);window.zxSave()
   if(has(active)){
@@ -208,6 +317,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  }
  async function sheet(a,include=true){
   const shot=await get(a.base+'|'+a.branch)
+  if(shot&&(shot.base!==a.base||shot.branch!==a.branch))throw Error('版式与分图不匹配')
   if(!shot)throw Error('请重新打开第'+a.number+'页 '+a.branch)
   async function compose(item){
    const frame=zxMedia.frame(item.frame,item.theme||'dark')
@@ -231,17 +341,21 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   c.height=h+64;g.fillStyle=zxTheme.p.page;g.fillRect(0,0,w,h+64)
   const image=async b=>{const img=new Image();img.src=URL.createObjectURL(b);await img.decode();URL.revokeObjectURL(img.src);return img}
   g.drawImage(await image(base.blob),0,64)
-  const latest=data.get('latest/'+a.base)
-  if(latest&&latest!==a.branch&&a.mode!=='black'){
-   const left=await get(a.base+'|'+latest)
-   if(left){
-    const pic=await compose(left)
-    g.drawImage(await image(pic.blob),0,0,pic.w*left.split,pic.h*left.cut,0,64,w*shot.split,h*shot.cut)
-   }
-  }
+  // Each frame receives the shared strokes directly, never a crop from a different branch.
   g.fillStyle=zxTheme.p.gold;g.font='bold 32px sans-serif'
   g.fillText('第 '+a.number+' 页   ·   '+a.branch+'   '+({guide:'讲解',note:'批注',black:'自由黑板'}[a.mode]||'')+'   '+(shot.title||''),28,44,w-56)
   return {w,h:c.height,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.94))}
+ }
+ async function details(a,include=true){
+  const shot=await get(a.base+'|'+a.branch),result=[]
+  for(const f of shot?.frame.details||[]){
+   if(!include&&f.optional)continue
+   const frame=zxMedia.frame(f,shot.theme)
+   const out=await live.composite(frame,include)
+   // These pages are rasterized. Diagram strokes are already in the bitmap.
+   result.push({w:out.w,h:out.h,blob:out.blob})
+  }
+  return result
  }
  async function openPDF(){
   if(exporting)return
@@ -251,8 +365,8 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    await document.fonts.ready
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
    await Promise.all([...main.querySelectorAll('img')].filter(img=>img.clientWidth).map(img=>img.decode()))
-   if(!await snapshot(true))throw Error('未取得当前图')
-  }catch(e){exporting=false;console.error(e);alert('图片未就绪，请重试');return}
+   if(!await snapshot(true))throw Error('本分图缺少原版快照，未使用当前页替代')
+  }catch(e){exporting=false;console.error(e);alert(e.message||'图片未就绪，请重试');return}
   const dlg=document.createElement('dialog');dlg.className='atlasPDF'
   dlg.innerHTML='<h3>导出'+zxTheme.p.name+' PDF</h3><select>'+['当前图','本题全部已批注图','本课全部标注页'].map((s,i)=>{
    const v=['one','question','course'][i],n=pages(v).length
@@ -271,13 +385,11 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    checkTheme()
    const all=pages(scope.value)
    for(const a of all){
-    const latest=data.get('latest/'+a.base)
-    for(const branch of new Set([a.branch,latest||a.branch])){
-     const shot=await get(a.base+'|'+branch)
-     if(!shot)throw Error('缺少快照，请重开第'+a.number+'页 '+branch)
-     if(!shot.theme&&zxTheme.light&&shot.frame.ops.some(([,k,v])=>k==='image'&&typeof v[0]==='string'&&v[0].startsWith('data:image/png')&&!v[5]))
+    const branch=a.branch
+    const shot=await get(a.base+'|'+branch)
+    if(!shot)throw Error('缺少快照，请重开第'+a.number+'页 '+branch)
+    if(!shot.theme&&zxTheme.light&&shot.frame.ops.some(([,k,v])=>k==='image'&&typeof v[0]==='string'&&v[0].startsWith('data:image/png')&&!v[5]))
       throw Error('第'+a.number+'页 '+branch+' 有旧版位图，原件保留。请用深海夜蓝导出或重新打开该图后再导出。')
-    }
    }
    return all
   }
@@ -298,7 +410,9 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
      for(const img of target.querySelectorAll('img'))URL.revokeObjectURL(img.src)
      target.replaceChildren()
      for(const a of await validate()){
-      const pic=new Image();pic.src=URL.createObjectURL((await sheet(a,steps.checked)).blob);target.append(pic);await pic.decode()
+      for(const page of [await sheet(a,steps.checked),...await details(a,steps.checked)]){
+       const pic=new Image();pic.src=URL.createObjectURL(page.blob);target.append(pic);await pic.decode()
+      }
      }
      checkTheme();dlg.close();window.print()
     }catch(e){status.textContent=e.message}finally{print.disabled=false}
@@ -308,16 +422,273 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    ok.disabled=true
    try{
     const imgs=[],all=await validate()
-    for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked))}
+    for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked));imgs.push(...await details(a,steps.checked))}
     checkTheme();link.href=URL.createObjectURL(live.makePDF(imgs));link.download=document.title+'-课堂板书.pdf';link.hidden=false;link.click()
     status.textContent='已生成 '+imgs.length+' 页'
    }catch(e){status.textContent=e.message;console.error(e)}finally{ok.disabled=false}
   }
  }
- return {describe,readView,applyView,pages,sheet,makeBookPDF:images=>live.makePDF(images),
+ return {layout,frozen,select,fork,original,finish:finishInk,freeze(){pinned.add(active.base)},describe,readView,applyView,pages,sheet,details,makeBookPDF:images=>live.makePDF(images),
   pause(){finishInk();sync();persist();return snapshot(true)},sync,commit,render,marks,setMarks,persist,save,undo,has:()=>active&&has(active),canUndo:()=>!!active&&(undoClear?.key===key()||list().some(v=>visible(v))),pdf:v=>live=v,snapshot}
 }
 
+;(function projection(course){
+ const solid=['poly','rev'].includes(course),tri=course==='tri',root=document.documentElement
+ const $=s=>document.querySelector(s),names=['标准','大','特大'],sizes='zx:lesson-size:1'
+ const read=k=>{try{return localStorage.getItem(k)}catch{}}
+ const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{alert('浏览器未保存偏好，本次仍可用。')}}
+ let level=Number(read(sizes))||0
+ if(!names[level])level=0
+ function font(n){
+  root.dataset.zxSize=n
+  for(const [role,min] of Object.entries({body:[18,22,26],option:[17,20,24],label:[16,19,22],small:[14,16,18]})){
+   const r=min[n]/18
+   root.style.setProperty('--zx-'+role,'clamp('+min[n]+'px,min('+1.52*r+'vw,'+2.75*r+'vh),'+[34,40,46][n]+'px)')
+  }
+ }
+ font(level)
+ addEventListener('load',()=>setTimeout(init,0))
+ function init(){
+  if(!window.atlas?.describe()){setTimeout(init,80);return}
+  const main=$('#main'),left=main.querySelector('section'),right=main.querySelectorAll(':scope>section')[1]
+  const btn=$('#btn-projector,#zoom'),bar=$('#splitter')||document.createElement('div')
+  const dialog=document.createElement('dialog'),wake=document.createElement('button'),cover=document.createElement('div')
+  const session=new Map(),atlas=window.atlas
+  bar.id='splitter';bar.tabIndex=0;bar.setAttribute('role','separator');bar.setAttribute('aria-orientation','vertical')
+  bar.title='拖动调宽 · 双击或 Home 复位';bar.setAttribute('aria-label',bar.title)
+  if(!bar.isConnected)main.append(bar)
+  cover.id='zxOriginal';cover.hidden=true;main.append(cover)
+  dialog.id='zxDisplay';wake.id='zxWake';wake.textContent='退出纯净';wake.hidden=true
+  document.body.append(dialog,wake)
+  // Keep the original controls and listeners, including the notebook and fullscreen handlers.
+  const header=$('body>header'),more=document.createElement('button'),fold=document.createElement('div')
+  const caption=document.createElement('span'),slots=new Map()
+  caption.id='zxCaption';caption.textContent=$('.brand h1,header strong')?.textContent.trim()||document.title
+  more.id='zxMoreTools';more.setAttribute('aria-controls','zxFold')
+  fold.id='zxFold'
+  function expand(open){
+   fold.hidden=!open
+   more.textContent=open?'收起 ▴':'工具 ▾'
+   more.setAttribute('aria-expanded',String(open))
+  }
+  more.onclick=()=>expand(fold.hidden)
+  document.addEventListener('pointerdown',e=>{
+   if(!fold.hidden&&!fold.contains(e.target)&&!more.contains(e.target))expand(false)
+  },true)
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!fold.hidden){expand(false);more.focus()}},true)
+  fold.addEventListener('click',e=>{
+   if(e.target.closest('button')&&!e.target.closest('#pens'))expand(false)
+  })
+  function move(el,host){
+   if(!el)return
+   if(!slots.has(el)){
+    const slot=document.createComment('toolbar')
+    el.before(slot);slots.set(el,slot)
+   }
+   host.append(el)
+  }
+  let layoutMode
+  function toolbar(){
+   const mode=innerWidth<560?'small':innerWidth<=980||!wake.hidden?'compact':'normal'
+   if(layoutMode===mode)return
+   layoutMode=mode;expand(false)
+   for(const [el,slot] of slots)slot.replaceWith(el)
+   slots.clear();fold.remove();more.remove();caption.remove()
+   header.classList.toggle('zxCompact',mode!=='normal')
+   if(mode==='normal')return
+   const full=header.querySelector('#btn-full,#screen,button[onclick*="full("]')
+   const nav=header.querySelector('#btn-dir,button[onclick*="menu.showModal"]')
+   const notes=$('#zxNotes')
+   for(const node of [...header.children])move(node,fold)
+   header.append(caption)
+   if(mode==='compact'){move(nav,header);move(notes,header);move(full,header)}
+   move(btn,header);header.append(more);move(wake,header);header.append(fold)
+  }
+  toolbar()
+  addEventListener('resize',toolbar)
+  document.addEventListener('fullscreenchange',toolbar)
+  btn.title='字号与分栏';btn.setAttribute('aria-haspopup','dialog')
+  btn.addEventListener('click',e=>{e.stopImmediatePropagation();e.preventDefault();menu()},true)
+  let lastStep,drag,raf,cols,kind,page,ratio,W,shown,token,lastTap=0
+  const minRight=solid?340:tri?382:342
+  const pref=()=>window.zxPrefix+'columns/'+kind
+  const clamp=v=>Math.max(322,Math.min(W-minRight,v))
+  function arrangement(){
+   return solid?(main.classList.contains('solution')?'solution':'model'):tri?'triangle':right.contains($('#board'))&&!$('#board').hidden?'board':'plot'
+  }
+  function dimensions(){
+   const css=getComputedStyle(main),pad=parseFloat(css.paddingLeft),gap=solid?6:parseFloat(css.columnGap)||6
+   W=main.clientWidth-pad-parseFloat(css.paddingRight)-gap
+   kind=arrangement()
+   page=atlas.layout().base+'/'+kind
+   cols=getComputedStyle(right).display!=='none'&&getComputedStyle(left).display!=='none'
+   const stack=cols&&(W<322+minRight||solid&&innerWidth<=900)
+   main.toggleAttribute('data-stack',stack)
+   cols=cols&&!stack
+   main.toggleAttribute('data-columns',cols)
+   return {gap,pad}
+  }
+  function update(){
+   raf=0
+   const {gap,pad}=dimensions(),l=atlas.layout(),saved=l.saved
+   shown=saved?.level??level;font(shown)
+   btn.textContent='字号 · '+names[shown]
+   const natural=solid?(kind==='solution'?Math.min(.52,780/W):Math.min(innerWidth<=1180 ? .42 : .44,680/W)):tri ? .44 : .43
+   ratio=saved?.ratio??session.get(page)??(Number(read(pref()))||natural)
+   if(cols){
+    const x=clamp(W*ratio)
+    main.style.setProperty('--zx-left',x+'px')
+    main.style.setProperty('--zx-line',pad+x+gap/2-3+'px')
+    bar.setAttribute('aria-valuenow',Math.round(x/W*100))
+    bar.setAttribute('aria-valuetext','左栏 '+Math.round(x/W*100)+'%')
+   }
+   original(l)
+   requestAnimationFrame(fit)
+  }
+  function fit(){
+   if(!cover.hidden)return
+   const step=main.querySelector('.solstep.open.on')
+   if(step&&step!==lastStep&&!atlas.layout().protected){
+    const list=step.closest('.sollist'),content=$('#content')
+    list.scrollTop+=step.getBoundingClientRect().top-list.getBoundingClientRect().top
+    const b=step.getBoundingClientRect(),r=content.getBoundingClientRect()
+    content.scrollTop+=Math.max(0,Math.min(b.bottom,b.top+list.clientHeight)-r.bottom+8)
+   }
+   lastStep=step
+   for(const el of main.querySelectorAll(':is(#sheet,#content,#board,#stem,#opts) :is(.katex,m,f)')){
+    if(el.matches('f')&&el.closest('m')||!el.offsetWidth)continue
+    const line=el.closest('.opt-text,.opts button,.line>div,.sstext,.q-stem,#stem,#opts>div,#board>div,.prop>span,.lead,.defbox,#sheet,#content,#board')
+    if(!line?.clientWidth)continue
+    const css=getComputedStyle(line),w=line.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-10
+    el.style.removeProperty('font-size')
+    const size=parseFloat(getComputedStyle(el).fontSize)
+    let width=el.offsetWidth
+    if(el.matches('.katex'))width=Math.max(...Array.from(el.querySelectorAll('.base'),b=>b.offsetWidth),width)
+    if(w>0&&width>w)el.style.setProperty('font-size',size*w/width+'px','important')
+   }
+   const fig=$('#fig')
+   if(fig?.clientHeight){
+    const s=fig.getScreenCTM()?.a
+    if(s>0)fig.style.setProperty('--zx-svg',parseFloat(getComputedStyle($('#mode')||btn).fontSize)/s+'px')
+   }
+  }
+  function queue(){if(!raf)raf=requestAnimationFrame(update)}
+  function original(l){
+   const frozen=atlas.frozen()
+   main.toggleAttribute('data-frozen',l.protected)
+   if(!frozen){token=null;cover.hidden=true;cover.replaceChildren();return}
+   const key=l.base+'|'+l.branch+'|'+zxTheme.id+'|'+$('#overlay').style.opacity
+   if(token===key)return
+   token=key;cover.hidden=false
+   const action=document.createElement('button');action.textContent='原版等比查看 · 调整布局';action.onclick=menu
+   cover.replaceChildren('正在读取原版…',action)
+   atlas.original().then(pic=>{
+    if(token!==key)return
+    const img=new Image();img.alt='原版快照';img.src=URL.createObjectURL(pic.blob)
+    img.onload=img.onerror=()=>URL.revokeObjectURL(img.src)
+    cover.replaceChildren(img,action)
+   }).catch(()=>{if(token===key)cover.replaceChildren('缺少本分图快照，无法精确定位。原件已保留。',action)})
+  }
+  function close(){if(dialog.open)dialog.close()}
+  function change(fn){
+   atlas.finish()
+   if(!atlas.layout().protected){close();fn();update();return}
+   dialog.innerHTML='<b>此题已有笔迹</b><p>保留所有分图和共享笔迹的原版布局。重排会新建无墨副本，可从字号菜单找回原版。</p><div><button autofocus>保留原版</button><button>新建无墨副本</button></div>'
+   const [stay,copy]=dialog.querySelectorAll('button')
+   stay.onclick=()=>{close();atlas.freeze();update()}
+   copy.onclick=()=>{close();atlas.fork();update();fn();update()}
+   if(!dialog.open)dialog.showModal()
+   stay.focus()
+  }
+  function setRatio(v){change(()=>session.set(page,v))}
+  function reset(){change(()=>{session.delete(page);try{localStorage.removeItem(pref())}catch{}})}
+  function clean(on){
+   close();wake.hidden=!on;toolbar();document.body.classList.toggle('zxClean',on)
+   window.zxClean?.(on)
+   queue()
+  }
+  wake.onclick=()=>clean(false)
+  function menu(){
+   update()
+   dialog.innerHTML='<b>字号　'+names[shown]+'</b><div>'+names.map((n,i)=>'<button aria-pressed="'+(i===shown)+'">'+n+'</button>').join('')+'<button>恢复默认</button></div><b>分栏　'+(cols?bar.getAttribute('aria-valuetext'):'当前单栏')+'</b><div><button>恢复比例</button><button>设为本课默认</button></div><small>图形缩放请用图区的缩放控件，字号只调整文字。</small><div><button class="primary">'+(wake.hidden?'纯净投影':'退出纯净')+'</button><button>完成</button></div><details><summary>扩展显示指引</summary><small>连接外屏后在系统显示设置选择扩展，将课程窗口移到外屏，再开启全屏和纯净投影。镜像模式保持原屏比例，屏幕比例不同时系统可能留黑边，网页无法消除。</small></details>'
+   const buttons=dialog.querySelectorAll('button')
+   buttons.forEach((b,i)=>{if(i<4)b.onclick=()=>change(()=>{level=i%3;write(sizes,level)})})
+   buttons[4].disabled=buttons[5].disabled=!cols
+   buttons[4].onclick=reset;buttons[5].onclick=()=>{write(pref(),left.getBoundingClientRect().width/W);close()}
+   buttons[6].onclick=()=>clean(wake.hidden);buttons[7].onclick=close
+   const l=atlas.layout(),lens=$('#lens'),locked=$('#viewLock')?.getAttribute('aria-pressed')==='true'
+   const message=dialog.querySelector('small')
+   if((tri||lens?.offsetWidth)&&atlas.describe().mode!=='black'){
+    const zoom=document.createElement('div')
+    const factor=()=>tri?atlas.readView().zoom:atlas.readView().zoomLab
+    const render=()=>message.textContent='图形缩放　'+Math.round(factor()*100)+'%'+(locked?' · 视角已锁定':l.protected?' · 原版已保护':'')
+    for(const [label,by] of [['缩小',-1],['放大',1],['缩放复位',0]]){
+     const b=document.createElement('button');b.textContent=label
+     b.disabled=locked||l.protected
+     b.onclick=()=>{
+      if(tri)window.zxZoom(by?factor()+by*.1:1)
+      else lens.querySelector('[aria-label="'+label+'"]').click()
+      render()
+     }
+     zoom.append(b)
+    }
+    render();message.after(zoom)
+   }else message.textContent='本页没有可缩放的图形。'
+   if(l.protected){
+    const copy=document.createElement('button')
+    copy.textContent='另建无墨副本'
+    copy.onclick=()=>change(()=>{})
+    dialog.append(copy)
+   }
+   for(const id of l.versions){
+    if(id===l.base)continue
+    const b=document.createElement('button');b.textContent=id===l.root?'找回原版':'副本 '+id.split('~').pop()
+    b.onclick=()=>{close();atlas.select(id);update()};dialog.append(b)
+   }
+   if(!dialog.open)dialog.showModal()
+  }
+  function cancel(){
+   if(!drag)return
+   const {id}=drag;drag=null;bar.style.translate='';bar.classList.remove('drag')
+   if(bar.hasPointerCapture(id))bar.releasePointerCapture(id)
+  }
+  function pointer(e){
+   if(e.type==='pointerdown'&&drag&&e.pointerId!==drag.id){cancel();return}
+   if(e.target!==bar)return
+   e.stopImmediatePropagation();e.preventDefault()
+   if(e.type==='pointerdown'){
+    if(!e.isPrimary||e.button!==0||main.hasAttribute('data-writing'))return
+    bar.focus({preventScroll:true});bar.setPointerCapture(e.pointerId);bar.classList.add('drag')
+    drag={id:e.pointerId,start:e.clientX,w:left.getBoundingClientRect().width,page}
+   }else if(drag&&drag.id===e.pointerId){
+    const {start,w,page:old}=drag,x=clamp(w+e.clientX-start)
+    if(e.type==='pointermove'){bar.style.translate=(x-w)+'px';return}
+    cancel()
+    if(e.type!=='pointerup'||old!==page)return
+    if(Math.abs(x-w)>2)setRatio(x/W)
+    else if(Date.now()-lastTap<350){lastTap=0;reset()}else lastTap=Date.now()
+   }
+  }
+  for(const ev of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])window.addEventListener(ev,pointer,true)
+  bar.ondblclick=e=>{e.preventDefault();if(lastTap)reset()}
+  bar.onkeydown=e=>{
+   if(!['Home','ArrowLeft','ArrowRight'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   if(e.key==='Home')reset();else setRatio(clamp(left.getBoundingClientRect().width+(e.key==='ArrowLeft'?-12:12))/W)
+  }
+  function tools(){main.toggleAttribute('data-writing',$('#overlay').style.pointerEvents==='auto'||main.classList.contains('zxTap'))}
+  new MutationObserver(()=>{tools();queue()}).observe($('#overlay'),{attributes:true,attributeFilter:['style']});tools()
+  new MutationObserver(()=>{tools();queue()}).observe(main,{attributes:true,attributeFilter:['class','data-mode']})
+  new MutationObserver(queue).observe(left,{childList:true,subtree:true})
+  new ResizeObserver(queue).observe(main)
+  addEventListener('resize',()=>{cancel();queue()})
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&!wake.hidden&&!dialog.open)clean(false)})
+  document.fonts.ready.then(queue)
+  zxTheme.listen(queue)
+  window.zxProjection={queue,record:()=>({level:shown,ratio,w:main.clientWidth,h:main.clientHeight,vw:innerWidth,vh:innerHeight,kind,scroll:['#content','#sheet','#board','#triQuestion','.q-card','.sollist'].map(s=>$(s)?.scrollTop||0)})}
+  update()
+ }
+})("tri")
 ;(function installBook(course){
 const $=s=>document.querySelector(s),W=1024,block=512,uid=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random()
 const session=uid(),solid=course==='poly'||course==='rev',tri=course==='tri'
@@ -598,6 +969,7 @@ async function output(mixed,print=false){
     if(p!==zxTheme.p)throw Error('主题已变化，请重试')
     status('合成 '+(j+1)+' / '+total)
     imgs.push(j<sheets.length?await atlas.sheet(sheets[j]):await pageImage(snapshot,j-sheets.length,j+1,total))
+    if(j<sheets.length)imgs.push(...await atlas.details(sheets[j]))
    }
    if(print){
     const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-200vw;width:210mm;height:297mm';root.append(f)
@@ -791,4 +1163,4 @@ for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
 for(const ev of ['blur','pagehide'])addEventListener(ev,()=>{if(open()){reset();save()}})
 addEventListener('load',setup)
 }
-)("sine")
+)("tri")

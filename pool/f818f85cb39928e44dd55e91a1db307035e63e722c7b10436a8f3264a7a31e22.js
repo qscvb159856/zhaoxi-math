@@ -1,4 +1,4 @@
-const keys=choiceKeys
+const keys={4:'BC',6:'ABD',20:'A',22:'D',24:'A',26:'D',30:'A',32:'A',37:'A',38:'C',39:'C',40:'C',41:'A',44:'C'}
 function quiz(){
  const ans=keys[page],multi=ans?.length>1
  const opts=[...sheet.querySelectorAll('.opts button')]
@@ -42,7 +42,7 @@ visibilityButton.onclick=()=>showInk(overlay.style.opacity==='0')
 showInk(true)
 const ctxInk=overlay.getContext('2d')
 let onlyPen=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
-try{const stored=localStorage.getItem(window.zxPrefix+'cosine.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
+try{const stored=localStorage.getItem(window.zxPrefix+'sine.penOnly');if(stored!==null)onlyPen=stored==='1'}catch{}
 let diameter=36
 function selectRadius(d){
  diameter=d;nib.style.width=nib.style.height=d+'px'
@@ -53,20 +53,21 @@ selectRadius(36)
 penOnly.setAttribute('aria-pressed',onlyPen)
 penOnly.onclick=()=>{
  finishInk();onlyPen=!onlyPen;penOnly.setAttribute('aria-pressed',onlyPen)
- try{localStorage.setItem(window.zxPrefix+'cosine.penOnly',onlyPen?'1':'0')}catch{}
+ try{localStorage.setItem(window.zxPrefix+'sine.penOnly',onlyPen?'1':'0')}catch{}
 }
 const accepted=e=>!onlyPen||e.pointerType==='pen'||e.pointerType==='mouse'
 const atlas=window.atlas=window.zxAtlas({main,overlay,finishInk,repaint,paint:(s,c)=>trace(s,0,true,c),
  describe(){
   if(!page)return
-  return {page,number:page,branch:branchName(),mode:freeMode?'black':annotating?'note':'guide',legacy:inkKey(),sine:true}
+  const branch=page===6?'ABCD'[mode]||'A':[38,39,29].includes(page)?mode?'情形二':'情形一':page===12?['锐角','直角','钝角'][mode]||'锐角':[21,23,24,27].includes(page)?(ang>90?'钝角':ang===90?'直角':'锐角'):'主图'
+  return {page,number:n+1,branch,mode:freeMode?'black':annotating?'note':'guide',legacy:inkKey(),sine:true}
  },
- readView(){return {u,zoomLab,panX,panY,k}},
+ readView(){return {x,y,u,ang,yaw,pitch,mode,labels,zoomLab,panX,panY,touched,elapsed,k,lab:window.zxExperiment?.read()}},
  applyView(v){
-  if(!hasLab||freeMode||viewLocked())return
-  ;({u,zoomLab,panX,panY}=v)
-  if(page===26&&annotating&&atlas.has())k=Math.min(v.k??k,steps.length)
-  controls();render()
+  if(!hasLab||freeMode)return
+  ;({x,y,u,ang,yaw,pitch,mode,labels,zoomLab,panX,panY,touched,elapsed}=v)
+  if(window.slider)slider.value=u
+  draw()
  }})
 let fluorescent=false
 const zx=window.zxTools({main,key:()=>inkKey(),only:()=>onlyPen,ink:toggleInk})
@@ -135,7 +136,7 @@ for(const el of [paper,overlay,slate]){
   if(!accepted(e)||(freeMode&&el===paper))return
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
-  atlas.sync()
+  atlas.sync();if(atlas.frozen())return
   stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,slot:color,c:fluorescent?"#ffbf38":tone[color]}
   sample(e);buttonsInk()
  }

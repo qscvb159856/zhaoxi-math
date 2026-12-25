@@ -177,7 +177,7 @@ desk=createDesk({stage3d,quiz:{},state,ui,LESSONS});window.__course.desk=desk
 btn.onclick=()=>{if(!playing&&state.frame.params.p>=1)refresh({p:0});playing=!playing;btn.textContent=playing?'暂停':'播放'}
 range.oninput=()=>{pause();refresh({p:+range.value})}
 id('anim-replay').onclick=()=>{playing=true;refresh({p:0})}
-id('btn-projector').onclick=e=>{e.currentTarget.classList.toggle('on',document.body.classList.toggle('projector'))}
+
 id('btn-labels').onclick=e=>{id('labels').hidden=!e.currentTarget.classList.toggle('on')}
 id('btn-full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()
 id('btn-reset').onclick=()=>stage3d.preset('iso')

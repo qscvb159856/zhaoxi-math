@@ -2,6 +2,7 @@
  const [,base,id]=location.pathname.match(/^(.*\/)lesson\/([^/]+)\//)
  const prefix=window.zxPrefix='zx:'+base+':'+id+':'
  const notify=type=>parent.postMessage({type,id},location.origin)
+window.zxClean=on=>parent.postMessage({type:'projection',id,on},location.origin)
  try{window.zxInk=new Map(JSON.parse(localStorage.getItem(prefix+'ink')||'[]'))}
  catch{window.zxInk=new Map();notify('storage')}
  let timer,dirty=false

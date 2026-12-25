@@ -343,7 +343,7 @@ input{accent-color:var(--g);flex:1;min-width:60px;height:28px;cursor:pointer}#pr
 .big{--size:clamp(22px,1.79vw,38px);font-size:18px}.big article{line-height:1.46;padding:1vw}.big #board{margin-top:.55em;padding-top:.5em}.big #source{margin-bottom:.6em}.big #opts{margin-top:.4em}.big svg text{font-size:26px}
 .show{animation:appear .32s ease-out}@keyframes appear{from{opacity:.15;transform:translateY(5px)}}
 @media(max-width:1150px),(max-height:740px){button{padding:7px 10px}header,footer{padding:8px 12px}body{font-size:14px}article{line-height:1.6}#top{padding:10px 14px}}
-@media(max-width:900px),(max-height:520px){body{height:auto}header,footer{flex-wrap:wrap}main{grid-template-columns:100%;gap:12px;padding:10px}article{padding:16px}#stage{min-height:480px}footer{position:sticky;bottom:0}#progress,footer small{display:none}nav{order:3;width:100%;justify-content:center}button{padding:7px}strong{font-size:16px}#opts{grid-template-columns:100%}.row{gap:5px}}
+@media(max-width:900px),(max-height:520px){body{height:100dvh}header,footer{flex-wrap:wrap}main{grid-template-columns:100%;gap:12px;padding:10px}article{padding:16px}#stage{min-height:480px}footer{position:sticky;bottom:0}#progress,footer small{display:none}nav{order:3;width:100%;justify-content:center}button{padding:7px}strong{font-size:16px}#opts{grid-template-columns:100%}.row{gap:5px}}
 .track{display:block;width:100%;height:auto;max-height:14vh;margin-top:.4em}
 .track text,.big .track text{font:600 23px "Microsoft YaHei";text-anchor:middle;stroke:none;fill:var(--zx-text,#edf4f2)}
 #presets button{display:flex;align-items:center;justify-content:center;height:2.8em;min-width:3.5em;padding:0 .72em}
@@ -416,7 +416,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!
 html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
 
 </style><header><strong><b>△</b> 三角形多解问题</strong><nav><button>01　唯一解</button><button>02　逐项判断</button><button>03　两解条件</button></nav><div class=row><button id=zoom>投影大字</button><button id=screen>全屏</button></div></header>
-<main id="main"><section><article><div id=source></div><div id=stem></div><div id=opts></div><div id=board></div></article></section>
+<main id="main"><section><article><div id=triQuestion><div id=source></div><div id=stem></div><div id=opts></div></div><div id=board></div></article></section>
 <section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section><canvas id="overlay"></canvas><div hidden id="nib"></div></main>
 <footer><div class=row><button id=reset>↺ 重置本题</button><div id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></div><button id="exportBtn">导出 PDF</button></div><div id=progress class=row></div><div class=row><small id=step></small><button id=prev>上一步</button><button id=next>下一步 →</button></div></footer>
 <script>
@@ -589,7 +589,7 @@ $('board').innerHTML='<h3>'+steps[k][0]+(q===2&&k>=2?'<small>金线 b = 2</small
  '<button id="cardA" aria-pressed="false" onclick="selectTrack(false)" style="color:#75f4c8">'+math('A 正确 · @B = {π/4}@，@1 < b < √2@ 有两解') +track()+'</button>'+
  '<button id="cardB" aria-pressed="true" onclick="selectTrack(true)" style="color:#fb7185">'+math('B 错误 · 钝角 @b = √2@ 0 解，@b > √2@ 唯一解')+track('axisB')+'</button>':
  steps[k].slice(1).map((s,i)=>((end||q===2&&k>=2)&&i===1?track():'')+'<div>'+math(s)+'</div>').join(''));
-$('board').parentNode.parentNode.scrollTop=0;
+$('board').scrollTop=0;if(!sameQuestion)$('triQuestion').scrollTop=0;
 $('step').textContent=(k+1)+' / '+steps.length;
 $('progress').innerHTML=steps.map((a,i)=>'<button title="'+a[0]+'" class="'+(i<=k?'done':'')+'" onclick="go('+q+','+i+')"></button>').join('');
 $('prev').disabled=k===0;$('next').textContent=end?(q===2?'完成 · 回首页':'下一题 →'):'下一步 →';
@@ -618,7 +618,7 @@ const probe=$('slider').cloneNode();
 probe.min=0;probe.max=3;
 const canonical=new Map([r,t,u].map(v=>{probe.value=v;return [probe.value,v]}));
 $('slider').oninput=e=>change(canonical.get(e.target.value)??e.target.valueAsNumber);
-$('zoom').onclick=()=> $('zoom').classList.toggle('active',document.body.classList.toggle('big'));
+
 $('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 document.onfullscreenchange=()=>$('screen').textContent=document.fullscreenElement?'退出全屏':'全屏';
 document.onkeydown=e=>{if(e.target===$('slider'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};

@@ -162,7 +162,7 @@ export function createUI({
   let selectedKeys = new Set();
   let submitted = false;
   let selfEvalState = '';
-  const panelWidths = {};
+
 
   // 本地持久化：手动高亮 / 目录顺序 / 隐藏页
   let HL = {};
@@ -715,16 +715,6 @@ export function createUI({
     el.main.classList.toggle('netpage', L.type === 'net');
     el.content.classList.toggle('photo', L.type === 'photo');
 
-    const savedW = panelWidths[L.id];
-    if (savedW && el.panel) {
-      el.panel.style.flex = `0 0 ${savedW}px`;
-      el.panel.style.width = `${savedW}px`;
-      el.panel.style.maxWidth = 'none';
-    } else if (el.panel) {
-      el.panel.style.flex = '';
-      el.panel.style.width = '';
-      el.panel.style.maxWidth = '';
-    }
 
     if (el.stageKind) {
       if (L.type === 'solution') {
@@ -1204,49 +1194,6 @@ export function createUI({
     });
 
     // 分栏拖拽
-    if (el.splitter) {
-      let dragging = false, startX = 0, startW = 0, raf = 0;
-      const applyW = (w) => {
-        el.panel.style.flex = `0 0 ${w}px`;
-        el.panel.style.width = `${w}px`;
-        el.panel.style.maxWidth = 'none';
-        if (!raf) raf = requestAnimationFrame(() => { raf = 0; onResize(); });
-      };
-      el.splitter.addEventListener('pointerdown', (e) => {
-        dragging = true;
-        startX = e.clientX;
-        startW = el.panel.getBoundingClientRect().width;
-        el.splitter.setPointerCapture?.(e.pointerId);
-        el.splitter.classList.add('drag');
-        document.body.style.userSelect = 'none';
-        e.preventDefault();
-      });
-      el.splitter.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        const mw = el.main.getBoundingClientRect().width;
-        const w = Math.max(320, Math.min(mw - 340, startW + (e.clientX - startX)));
-        applyW(w);
-      });
-      const endDrag = () => {
-        if (!dragging) return;
-        dragging = false;
-        el.splitter.classList.remove('drag');
-        document.body.style.userSelect = '';
-        const L = LESSONS[curLessonIdx];
-        if (L) panelWidths[L.id] = Math.round(el.panel.getBoundingClientRect().width);
-        onResize();
-      };
-      el.splitter.addEventListener('pointerup', endDrag);
-      el.splitter.addEventListener('pointercancel', endDrag);
-      el.splitter.addEventListener('dblclick', () => {
-        const L = LESSONS[curLessonIdx];
-        if (L) delete panelWidths[L.id];
-        el.panel.style.flex = '';
-        el.panel.style.width = '';
-        el.panel.style.maxWidth = '';
-        onResize();
-      });
-    }
   }
 
   bindGlobalChrome();

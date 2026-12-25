@@ -67,7 +67,7 @@ function capture(page){
  const a=rect(content)
  // Wide typesetting for long explanations. Preserve live coordinates on marked pages.
  let body=content
- if(!window.atlas?.has()&&!hasMarks(inkKey())&&content.querySelector('.steps-card,.sliders')){
+ if(!window.atlas?.layout().protected&&!hasMarks(inkKey())&&content.querySelector('.steps-card,.sliders')){
   body=content.cloneNode(true)
   body.removeAttribute('id')
   body.querySelectorAll('.steps-card[hidden],.switches,#reference,.written-wrap,.written-ans,.solstep:not(.revealed),.steps-head,.solstepbar,.q-actions,.q-feedback,.sliders,.eval-actions').forEach(el=>el.remove())
@@ -81,16 +81,26 @@ function capture(page){
   for(let i=1;i<=8&&body.scrollHeight>a.height*(1+.18*i);i++)body.style.width=a.width*(1+.18*i)+'px'
  }
  const origin=rect(body)
- const fixed=body===content&&hasMarks(inkKey());const factor=fixed?1:min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
+ const fixed=body===content&&(window.atlas?.layout().protected||hasMarks(inkKey()));const factor=fixed?1:min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
  if(!fixed&&body===content&&(factor<.999||content.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,content.scrollLeft,content.scrollTop,false])
  op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',fixed?-origin.x:body.scrollLeft-origin.x,fixed?-origin.y:body.scrollTop-origin.y)
- for(const el of body.querySelectorAll('.defbox,.duocard,.opt-btn,.fcard,.prop,.qcard,.hl,.tag,.q-badge,.solstep.revealed')){
+ // On a marked solution, clip both independently scrolled panels in screen space.
+ const roots=fixed&&body.querySelector(':scope>.q-card')?[...body.children]:[body]
+ for(const root of roots){
+ const elBox=root.matches('.steps-card')?root.querySelector('.sollist')||root:root
+ if(!elBox.clientHeight)continue
+ const clip=rect(elBox)
+ op('save')
+ if(root!==body)op('clipBox',clip.x,clip.y,clip.width,clip.height)
+ for(const el of elBox.querySelectorAll('.defbox,.duocard,.opt-btn,.fcard,.prop,.qcard,.hl,.tag,.q-badge,.solstep.revealed')){
   optional=!!el.closest('.steps-card')
   box(el,el.matches('.hl')?'#645327':'#15283a',8,'#29445b')
  }
  optional=false
- for(const img of body.querySelectorAll('img'))photo(img,img.src)
- glyphs(body);optional=false
+ for(const img of elBox.querySelectorAll('img'))photo(img,img.src)
+ glyphs(elBox);optional=false
+ op('restore')
+ }
  op('restore')
  }finally{if(body!==content)body.remove()}
  if(mode==='black')grid(slate,true)
@@ -117,7 +127,7 @@ function capture(page){
   }
  }
  if(zxMedia.recording||hasMarks(inkKey()))op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
- frames.set(page,{ops,W,H,mode,ink:hasMarks(inkKey()),note:mode==='note',steps:includeSteps&&!!content.querySelector('.solstep.revealed'),left:base.x,top:base.y})
+ frames.set(page,{details:window.zxDetails(ops,glyphs,main),ops,W,H,mode,ink:hasMarks(inkKey()),note:mode==='note',steps:includeSteps&&!!content.querySelector('.solstep.revealed'),left:base.x,top:base.y})
 }
 async function composite(frame,include){
  const {ops,W,H,left,top}=frame

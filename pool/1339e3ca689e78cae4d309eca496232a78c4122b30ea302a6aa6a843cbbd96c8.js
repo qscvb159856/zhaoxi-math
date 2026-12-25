@@ -8,7 +8,7 @@ function makeStage(gl,stage){
  const root=new T.Group();world.add(root)
  world.add(new T.HemisphereLight(0xffffff,0x748db4,.96))
  const sun=new T.DirectionalLight(0xfff3df,.79);sun.position.set(4,6,5);world.add(sun)
- const grid=new T.GridHelper(30,36,0x4b718c,0x35536e);grid.material.transparent=true;grid.material.opacity=.35;world.add(grid)
+ const grid=window.zxFloor(world,30,36);world.add(grid)
  const s={theta:.48,phi:.32,radius:12,target:V(),tTarget:V()},labels=document.getElementById('labels'),hud=document.getElementById('hud-telemetry')
  let locked=false,drag=null,fit=4,items=[],frame,dirty=true,spin=true,readout='',lastStamp=''
  const self={resume(){spin=true},speed:0,camera:cam,controls:{state:s,update:()=>dirty=true},capture,resize,renderFrame,preset,update,setViewLocked(on){locked=on;drag=null}}

@@ -294,7 +294,7 @@ html,body{margin:0;padding:0;background:transparent;color:var(--foreground,var(-
 html{background:var(--zx-page,#08101a);touch-action:manipulation}
 body.lab-shell{min-height:100vh;min-height:100dvh;border:0;border-radius:0;overflow:auto;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
 [hidden]{display:none!important}
-#home{max-width:1280px;margin:auto}
+#home{width:100%;max-width:2240px;margin:auto}
 h1.brand-title{margin:0 0 6px;font-size:23px}
 button,input{font:inherit;accent-color:var(--zx-main,#75f4c8)}
 button,label,.pill{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -324,6 +324,8 @@ iframe{width:100%;border:0;flex:1;min-height:0}
 @media(max-width:760px){.cards{grid-template-columns:1fr}.pwa-bar{padding:12px}.pill,.tab{font-size:13px;padding:5px 9px}.card{padding:14px}.pwa-actions{gap:5px}.logo-mark{width:58px;height:58px}.card-title{font-size:18px}.card-meta{gap:4px}.pages,.state-ok,.state-dl,.cat{font-size:11px}}
 @media(max-width:480px){body.lab-shell{padding-left:10px;padding-right:10px}.card-top{flex-wrap:wrap}.pwa-bar{justify-content:center}.pwa-actions{justify-content:center}.brand-title{font-size:21px}.card-foot{gap:4px}}
 
+
+#viewer.clean header{display:none}
 </style><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
 html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
 html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
@@ -537,6 +539,7 @@ async function closeLesson(){
 async function openLesson(c){
  if(frame&&await closeLesson()===false)return
  current=c
+ $('viewer').classList.remove('clean')
  $('home').hidden=true;$('viewer').hidden=false
  $('warning').textContent=''
  $('lessonTitle').textContent=c.title
@@ -549,7 +552,8 @@ async function openLesson(c){
 }
 addEventListener('message',e=>{
  if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.id!==current.id)return
- if(e.data.type==='ready'){
+ if(e.data.type==='projection')$('viewer').classList.toggle('clean',!!e.data.on)
+ else if(e.data.type==='ready'){
   clearTimeout(loadTimer);$('loading').textContent='';frame.focus()
  }else if(e.data.type==='error')failLesson()
  else if(e.data.type==='storage')$('warning').textContent='笔迹存储不可用，请导出讲义'

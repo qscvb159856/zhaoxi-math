@@ -443,12 +443,7 @@ async function bootstrap() {
   });
 
   // 顶栏按钮与视角预设
-  const btnProjector = document.getElementById('btn-projector');
-  btnProjector?.addEventListener('click', () => {
-    const on = document.body.classList.toggle('projector');
-    btnProjector.classList.toggle('on', on);
-    ui.toast(on ? '已开启教室投影大字模式' : '已恢复标准桌面字号');
-  });
+
 
   const btnLabels = document.getElementById('btn-labels');
   let labelsOn = true;
