@@ -1,0 +1,438 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><script>// The compiler and the lesson runtime use the same roles.
+;(function(root){
+ const themes={
+  dark:{name:'深海夜蓝',pen:['#ffca68','#75f4c8','#fb7185','#f1f6ff','#5eb8ff'],gold:'#ffca68',mark:'#795721',marker:'#ffbf38',page:'#08101a'},
+  paper:{name:'宣纸晨光',page:'#f5f1e8',grid:'rgba(120,104,78,.11)',card:'#fffdf8',edge:'#dad1bf',text:'#1e293b',sub:'#556270',main:'#0d7a6f',gold:'#b56500',red:'#c73446',mark:'rgba(245,180,50,.34)',marker:'rgba(217,130,0,.32)',pen:['#c46900','#0d7a6f','#cc2e42','#1c2838','#1a66cc'],soft:[.11,.13,.10]},
+  sky:{name:'晴空讲义',page:'#eff5fb',grid:'rgba(36,88,140,.09)',card:'#fff',edge:'#c9d9ea',text:'#0f2136',sub:'#4b627a',main:'#1268a8',gold:'#b86b00',red:'#d12f47',mark:'rgba(250,192,62,.36)',marker:'rgba(210,136,0,.32)',pen:['#c96a00','#0b7870','#d42a40','#102542','#1858c8'],soft:[.10,.12,.10]}
+ }
+ const colors=/#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})\b|rgba?\([\d.,%\s]+\)/gi
+ function rgb(v){
+  if(v.startsWith('#')){
+   let h=v.slice(1)
+   if(h.length<=4)h=h.replace(/./g,c=>c+c)
+   const [r,g,b,a=255]=h.match(/../g).map(x=>parseInt(x,16))
+   return [r,g,b,a/255]
+  }
+  return v.slice(v.indexOf('(')+1,-1).split(',').map(Number)
+ }
+ function role(v,prop=''){
+  const [r,g,b,a=1]=rgb(v),high=Math.max(r,g,b)
+  if(!a)return
+  const bg=/background|shadow/.test(prop),edge=/border|outline|line$/.test(prop)
+  if(prop==='--edge'||prop==='--line')return 'edge'
+  if(/shadow/.test(prop))return 'shadow'
+  if(edge&&(high<130||Math.max(r,g,b)-Math.min(r,g,b)<40))return 'edge'
+  if(high<85){
+   if(/^(color|fill|stroke)$/.test(prop))return 'on'
+   if(g>r*1.7&&g>b*.92&&g>43)return 'mainSoft'
+   return high<=27?'page':'card'
+  }
+  let k=r>b+32&&r>g+15?(g>b+26?'gold':'red'):
+   g>r+44&&g>b-18?'main':b>r+55?(r>145&&g<165?'purple':'blue'):
+   high<140?'edge':high<215?'sub':'text'
+  if(a<.27||bg&&a<.5){
+   if(['main','gold','red','blue','purple'].includes(k))return k+'Soft'
+   return a<.13?'grid':'edge'
+  }
+  if(bg&&['text','sub','edge'].includes(k))return 'card'
+  return k
+ }
+ for(const p of [themes.paper,themes.sky]){
+  Object.assign(p,{on:'#ffffff',blue:'#2067a5',purple:'#7545a2',shadow:'rgba(42,49,57,.09)'})
+  ;['main','gold','red','blue','purple'].forEach((k,i)=>p[k+'Soft']='rgba('+rgb(p[k]).slice(0,3).join(',')+','+(p.soft[i]||p.soft[0])+')')
+ }
+ function css(s){
+  return s.replace(/([-\w]+)\s*:\s*([^;{}]+)/g,(all,prop,val)=>{
+   if(/url\(|var\(--zx-/.test(val))return all
+   return all.replace(colors,c=>{
+    const k=role(c,prop)
+    return k?'var(--zx-'+k+','+c+')':c
+   })
+  })
+ }
+ const api={themes,role,rgb,colors,css}
+ if(typeof window==='undefined')module.exports=api
+ else root.zxPalette=api
+})(globalThis)
+;(()=>{
+ const {themes,colors,rgb,role}=window.zxPalette,root=document.documentElement,key='zx:theme:v1'
+ const valid=v=>Object.hasOwn(themes,v)
+ let current='dark',host
+ try{if(parent!==window&&parent.location.origin===location.origin)host=parent.zxTheme}catch{}
+ try{current=host?.id||localStorage.getItem(key)}catch{}
+ if(!valid(current))current='dark'
+ const listeners=new Set(),menus=new Set()
+ function apply(id){
+  const p=themes[id]
+  current=id
+  root.dataset.theme=id
+  for(const k of Object.keys(themes.sky)){
+   if(['name','pen','soft'].includes(k))continue
+   root.style.setProperty('--zx-'+k,id==='dark'?'':p[k])
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',p.page)
+  for(const m of menus)m.value=id
+  for(const fn of listeners)fn(id)
+ }
+ function set(id,save=true){
+  if(!valid(id)||id===current)return
+  if(save&&host)return host.set(id)
+  if(save)try{localStorage.setItem(key,id)}catch{}
+  apply(id)
+ }
+ apply(current)
+ if(host){
+  host.listen(setLocal)
+  addEventListener('pagehide',()=>host.remove(setLocal),{once:true})
+ }else addEventListener('storage',e=>{if(e.key===key)set(e.newValue,false)})
+ function setLocal(id){set(id,false)}
+ function menu(parent){
+  const el=document.createElement('select')
+  el.className='zxTheme pill';el.setAttribute('aria-label','主题')
+  for(const [id,p] of Object.entries(themes))el.add(new Option('主题 · '+p.name,id))
+  el.value=current;el.onchange=()=>set(el.value);menus.add(el);parent.append(el)
+ }
+ function ink(s){
+  const i=s.slot??themes.dark.pen.indexOf(s.c?.toLowerCase())
+  return s.marker?themes[current].marker:themes[current].pen[i]||s.c
+ }
+ // Convert dynamic styles to CSS variables once, including generated SVG diagrams.
+ function inline(el){
+  if(!el.style||el===root)return
+  for(const k of ['color','background-color','border-color','fill','stroke']){
+   const v=el.style.getPropertyValue(k)
+   if(/^rgb/.test(v)){
+    const t=role(v,k)
+    if(t)el.style.setProperty(k,'var(--zx-'+t+','+v+')',el.style.getPropertyPriority(k))
+   }
+  }
+  if(el instanceof SVGElement)for(const k of ['fill','stroke']){
+   const v=el.getAttribute(k)
+   if(v&&/^(#|rgb)/.test(v)){
+    const t=role(v)
+    if(t)el.setAttribute(k,'var(--zx-'+t+','+v+')')
+   }
+  }
+ }
+ const selector='[style],[fill],[stroke]'
+ function scan(el){inline(el);el.querySelectorAll(selector).forEach(inline)}
+ document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',themes[current].page)
+  const bar=document.querySelector('.pwa-actions')
+  if(bar)menu(bar)
+  scan(document.body)
+  new MutationObserver(records=>{
+   const dirty=new Set()
+   for(const r of records){
+    if(r.type==='attributes')dirty.add(r.target)
+    else for(const n of r.addedNodes)if(n.nodeType===1)scan(n)
+   }
+   dirty.forEach(inline)
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','fill','stroke']})
+ })
+ window.zxTheme={get id(){return current},get light(){return current!=='dark'},get p(){return themes[current]},set,menu,ink,listen:f=>listeners.add(f),remove:f=>listeners.delete(f)}
+})()
+;(()=>{
+ const {themes,role,colors,rgb}=zxPalette
+ const canonical={page:'#080f19',card:'#101b29',edge:'#34485a',text:'#edf4f2',sub:'#a5b4c3',main:'#75f4c8',gold:'#ffca68',red:'#fb7185',blue:'#70bcff',purple:'#a78bfa',on:'#09231d',mark:'#795721',grid:'#8dbcea1c',mainSoft:'#75f4c81c',goldSoft:'#ffca6821',redSoft:'#fb71851a',blueSoft:'#38bdf81a',purpleSoft:'#a78bfa1a'}
+ const reverse={}
+ // Palette hex values carry alpha=1, while computed rgb() usually omits it.
+ // Match the full RGBA tuple so opaque text and translucent tints stay distinct.
+ const key=([r,g,b,a=1])=>[r,g,b,a].join()
+ for(const id of ['paper','sky']){
+  reverse[id]=new Map()
+  for(const k of Object.keys(canonical))reverse[id].set(key(rgb(themes[id][k])),k)
+ }
+ function map(c,id,src='dark',kind=''){
+  if(typeof c!=='string'||!/^#|^rgb/.test(c))return c
+  if(id==='dark'&&src==='dark')return c
+  const [r,g,b,a=1]=rgb(c)
+  if(!a)return c
+  let k=reverse[src]?.get(key([r,g,b,a]))
+  if(c==='#795721'||c==='#645327')k='mark'
+  if(!k&&id==='dark')return c
+  k=k||role(c,kind)
+  if(kind==='color'&&['on','page','card'].includes(k))k='text'
+  if(kind==='color'&&k==='edge')k='sub'
+  if(kind==='background'&&['page','card','on'].includes(k)&&id!=='dark')return '#fff'
+  return (id==='dark'?canonical:themes[id])[k]||c
+ }
+ // Record only the current plot's immediate-mode commands. Replaying doesn't call lesson logic.
+ function plot(canvas){
+  if(canvas.zxContext)return canvas.zxContext
+  const ctx=canvas.getContext('2d'),ops=[]
+  function paint(g,k,v,id){
+   g[k]=/^(fillStyle|strokeStyle|shadowColor)$/.test(k)?map(v,id):v
+  }
+  const proxy=new Proxy(ctx,{
+   get(g,k){
+    if(k==='beginFrame')return ()=>{ops.length=0}
+    if(typeof g[k]!=='function')return g[k]
+    return (...a)=>{ops.push([k,a,true]);return g[k](...a)}
+   },
+   set(g,k,v){ops.push([k,v,false]);paint(g,k,v,zxTheme.id);return true}
+  })
+  function replay(g,id){
+   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
+   for(const [k,v,fn] of ops)if(fn)g[k](...v);else paint(g,k,v,id)
+  }
+  canvas.zxImages=()=>{
+   const copy=document.createElement('canvas')
+   copy.width=canvas.width;copy.height=canvas.height
+   const g=copy.getContext('2d')
+   return Object.fromEntries(Object.keys(themes).map(id=>{copy.width=canvas.width;replay(g,id);return [id,copy.toDataURL()]}))
+  }
+  canvas.zxReplay=id=>replay(ctx,id)
+  return canvas.zxContext=proxy
+ }
+ // Apply light materials only during the draw. Animation code always sees original values.
+ function three(renderer,scene,camera){
+  const canvas=renderer.domElement
+  function draw(id){
+   if(id==='dark')return renderer.render(scene,camera)
+   const changed=new Map(),emission=new Map(),lights=[],opacity=[],p=themes[id]
+   const bg=renderer.getClearColor(new THREE.Color()).clone(),alpha=renderer.getClearAlpha()
+   try{
+    if(alpha)renderer.setClearColor(p.card,alpha)
+    scene.traverseVisible(o=>{
+     if(o.isLight){lights.push([o,o.intensity]);o.intensity*=o.isHemisphereLight?1.13:.9}
+     if(!o.material)return
+     if(o.type==='GridHelper'||o.isGridHelper){opacity.push([o.material,o.material.opacity]);o.material.opacity=.14;return}
+     for(const m of [].concat(o.material)){
+      if(!m?.color||changed.has(m))continue
+      const c='#'+m.color.getHexString()
+      changed.set(m,m.color.clone())
+      const k=role(c)
+      const accent=k==='main'?p.pen[1]:p[k]
+      // Polyhedron edges are emissive tube meshes, not THREE.Line instances.
+      const special={edge:p.text,hidden:p.sub,valid:p.pen[1],invalid:p.red,vertex:p.gold,section:p.gold,helper:'#7c3da6',projection:'#00659f',P:p.gold,Q:p.red,selection:p.main}[m.userData?.role]
+      if(special){
+       if(m.emissive){emission.set(m,m.emissive.clone());m.emissive.setHex(0)}
+       m.color.set(special).convertSRGBToLinear()
+      }
+      else if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
+       emission.set(m,m.emissive.clone())
+       m.emissive.setHex(0)
+       m.color.set(c==='#dff4ff'?p.text:c==='#627d9c'?p.sub:p.pen[1])
+      }
+      else if(o.isLine||o.isPoints||o.isSprite)m.color.set(accent&&k!=='card'&&k!=='page'?accent:p.text)
+      else if(accent&&!m.map)m.color.lerp(new THREE.Color(accent),.36)
+     }
+    })
+    renderer.render(scene,camera)
+   }finally{
+    for(const [m,c] of changed)m.color.copy(c)
+    for(const [m,c] of emission)m.emissive.copy(c)
+    for(const [m,v] of opacity)m.opacity=v
+    for(const [l,v] of lights)l.intensity=v
+    if(alpha)renderer.setClearColor(bg,alpha)
+   }
+  }
+  canvas.zxReplay=draw
+  canvas.zxImages=()=>{
+   try{return Object.fromEntries(Object.keys(themes).map(id=>{draw(id);return [id,canvas.toDataURL()]}))}
+   finally{draw(zxTheme.id)}
+  }
+  draw(zxTheme.id)
+ }
+ zxTheme.listen(id=>document.querySelectorAll('canvas').forEach(c=>c.zxReplay?.(id)))
+ function image(canvas){return zxMedia.recording&&canvas.zxImages?canvas.zxImages():canvas.toDataURL()}
+ function frame(f,src){
+  const id=zxTheme.id
+  const ops=f.ops.filter(o=>o[1]!=='handwriting').map(([optional,name,args])=>{
+   const a=args.slice(),color=(i,kind)=>a[i]=map(a[i],id,src,kind)
+   if(name==='box'){color(4,a[3]<=3?'color':'background');color(6,'border')}
+   if(name==='text')color(2,'color')
+   if(name==='svg'){
+    // Older KaTeX radicals have no role flag, but use a 400em extender.
+    const kind=a[10]==='math'||a[2]?.d?.includes('400000')?'color':''
+    color(3,kind);color(4,kind)
+   }
+   if(name==='image'){
+    if(typeof a[0]==='object')a[0]=a[0][id]
+    else if(/^https?:/.test(a[0])){
+     // Service worker serves only the installed version. Scans retain their hashed names.
+     const url=new URL(a[0]),asset=url.pathname.match(/\/lesson\/([a-z]+)\/[a-f0-9]+\/((?:assets\/img|images)\/[\w.-]+)$/)
+     if(url.origin===location.origin&&asset&&location.pathname.includes('/lesson/'+asset[1]+'/'))a[0]=new URL(asset[2],location.href).href
+    }
+    else if(a[0].startsWith('data:image/svg+xml')&&src!==id){
+     const i=a[0].indexOf(',')+1
+     a[0]=a[0].slice(0,i)+encodeURIComponent(decodeURIComponent(a[0].slice(i)).replace(colors,c=>map(c,id,src)))
+    }
+   }
+   return [optional,name,a]
+  })
+  return {...f,ops}
+ }
+ window.zxMedia={plot,three,image,frame,recording:false}
+})()
+</script><meta name="viewport" content="width=device-width,initial-scale=1"><script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script>// R is opposite theta, L is the given adjacent side. Shared by both SSA lessons.
+window.SSA=(()=>{
+ const {sin,cos,PI,sqrt,abs,max,min}=Math
+ function solve(theta,L,R){
+  const t=theta*PI/180,h=L*sin(t),d=theta===90?0:L*cos(t)
+  const eps=32*Number.EPSILON*max(R,L)
+  const tangent=abs(R-h)<=eps,endpoint=abs(R-L)<=eps
+  const delta=tangent?0:sqrt(max(0,(R-h)*(R+h)))
+  const allRoots=R<h-eps?[]:tangent?[d]:endpoint?[min(0,2*d),max(0,2*d)]:[d-delta,d+delta]
+  return {t,h,d,L,R,allRoots,roots:allRoots.filter(v=>v>0),endpoint,tangent}
+ }
+ // Keep the markers linear. Separate the five captions with leaders, even for tiny x.
+ function axis(theta,L,R,limit,moving=false,active=true){
+  const {h}=solve(theta,L,R),acute=theta<90,y=moving?58:36
+  const px=v=>26+474*v/(moving?limit+.2:limit),H=px(h),P=px(L),B=px(R)
+  const ink='#d6e4f0',colors=['#afc2d5','#75f4c8','#ff9791']
+  let body=''
+  function text(x,y,s,c=ink,size=21){
+   body+='<text x="'+x+'" y="'+y+'" style="text-anchor:middle;font-size:'+size+'px;fill:'+c+'">'+s+'</text>'
+  }
+  function line(x,y,X,Y,c=ink,w=2){
+   body+='<path d="M'+x+' '+y+'L'+X+' '+Y+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"/>'
+  }
+  const ticks=acute?[26,H,P,500]:[26,P,500]
+  const counts=acute?[0,1,2,1,1]:[0,0,1]
+  line(26,y,518,y);line(508,y-7,518,y);line(508,y+7,518,y)
+  text(18,y-13,0);text(535,y-6,'b')
+  ticks.slice(1).forEach((x,i)=>{
+   line(ticks[i],y,x,y,colors[counts[i*2]],4)
+   if(i===ticks.length-2)return
+   const tx=moving?(i?max(166,P+20):max(79,H-30)):x
+   line(x,y-3,tx,y-13)
+   if(moving&&!i){
+    text(tx,19,'√3 x',ink,19);line(tx-23,24,tx+23,24);text(tx,42,'2',ink,18)
+   }else text(tx,y-16,moving?'x':i||!acute?(L===2?'2':'√2'):L===2?(theta===45?'√2':'√3'):'1')
+  })
+  const pos=acute?[(26+H)/2,H,(H+P)/2,P,(P+500)/2]:[(26+P)/2,P,(P+500)/2]
+  const slots=acute?[56,158,260,362,464]:[105,275,442]
+  pos.forEach((x,i)=>{
+   const c=colors[counts[i]]
+   if(i%2)body+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+(acute?c:'#101b29')+'" stroke="'+c+'" stroke-width="2"/>'
+   line(x,y+5,slots[i],y+20,c,1.25)
+   text(slots[i],y+40,counts[i]+'解',c)
+  })
+  if(active)body+='<line x1="'+B+'" x2="'+B+'" y1="'+(y-10)+'" y2="'+(y+11)+'" stroke="#ffca68" stroke-width="4"/>'
+  return '<svg viewBox="0 0 554 '+(y+48)+'" role="img" aria-label="对边 b 轴，'+counts.join('、')+' 解">'+body+'</svg>'
+ }
+ return {solve,axis}
+})()
+</script><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>正弦定理 · 高一数学</title>
+<link rel=stylesheet href=katex/katex.min.css>
+<style>
+*{box-sizing:border-box}body{margin:0;--mint:var(--zx-main,#78f3ce);--gold:var(--zx-gold,#ffcd78);color:var(--zx-text,#edf5ff);background:var(--zx-page,#080f19);font:clamp(15px,1.18vw,23px) "Microsoft YaHei",sans-serif;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;--sz:clamp(19px,min(1.61vw,2.95vh),34px)}
+body.big{--sz:clamp(23px,min(2vw,3.55vh),42px)}
+header,footer,nav,.bar{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}header,footer{background:var(--zx-card,#101c2b);padding:1.3vh 1.6vw;justify-content:space-between}strong{font-size:1.34em}b,.on,em{color:var(--mint)}small{color:var(--zx-sub,#a9bfd2);font-size:.94em}button,dialog{background:var(--zx-card,#152638);color:inherit;border:1px solid var(--zx-edge,#354d63);font:inherit;border-radius:9px}button{cursor:pointer;padding:.51em .9em}button:hover,.on{border-color:var(--mint);background:var(--zx-mainSoft,#153c3b)}button:disabled{opacity:.35;cursor:default}#next{background:var(--mint);color:var(--zx-on,#042621);font-weight:bold;min-width:7em}
+main{padding:1.1vw;display:grid;grid-template-columns:43% minmax(0,1fr);gap:1vw;min-height:0}
+section{min-height:0;min-width:0;background:var(--zx-card,#101b29);border:1px solid var(--zx-edge,#293d52);border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+.bar{justify-content:space-between;padding:1.4vh 1.45vw;border-bottom:1px solid var(--zx-edge,#293d52)}
+#sheet,#board{overflow:auto;scrollbar-color:var(--zx-edge,#476475) transparent;min-height:0;padding:1.2vw;font-size:var(--sz);line-height:1.92;overflow-wrap:anywhere}
+#sheet{flex-shrink:1;max-height:88%}#board{flex:1}#sheet .katex,#board .katex{margin:0 .075em}#sheet small{font-size:.77em;display:block;margin-bottom:.5em}h2{margin:0 0 .54em;font-size:1.18em;line-height:1.5;color:var(--mint)}
+.katex{font-size:1.09em}button .katex{font-size:1em}.opts{display:grid;gap:.36em;margin-top:.7em}.opts button{text-align:left;padding:.35em .55em;font-size:.9em;line-height:1.55}.opts b{display:inline-block;width:1.6em}
+.line{display:flex;gap:.7em;padding:.55em .4em;border-bottom:1px solid var(--zx-edge,#263a4b);align-items:baseline}.line:last-child{color:var(--gold);background:var(--zx-card,#24282c);border-radius:9px}.line b{font-size:.72em}.line div{min-width:0}
+#lab{display:flex;min-height:0;flex:1;flex-direction:column;background:radial-gradient(ellipse at center,var(--zx-card,#18344866),transparent),radial-gradient(var(--zx-card,#26384c) 1px,transparent 1px);background-size:auto,24px 24px}
+#lab[hidden],#board[hidden],#ink[hidden]{display:none}
+#stage,#ink{position:relative;min-height:0;flex:1;touch-action:none;cursor:grab}#ink{cursor:crosshair;background:radial-gradient(var(--zx-card,#2b4155) 1px,transparent 1px) 0 0/22px 22px;margin:0 1vw 1vw}
+canvas{position:absolute;inset:0;width:100%;height:100%}#tools,#read{padding:.5em 1em;text-align:center;background:var(--zx-card,#101d2c);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4em}#read{font-size:calc(var(--sz)*.89);color:var(--gold);min-height:2.5em}#tools button{padding:.36em .63em}input{accent-color:var(--mint);width:35%}dialog{width:min(850px,90vw);max-height:84vh}dialog::backdrop{background:var(--zx-page,#030812cc)}#list{display:grid;grid-template-columns:1fr 1fr;gap:.4em}#list button{text-align:left}#list b{grid-column:1/-1;margin-top:.8em}#track{height:3px;background:var(--mint);position:fixed;bottom:0;left:0}img{width:72%;max-height:22vh;object-fit:contain;filter:invert(1);mix-blend-mode:screen;display:block;margin:auto}
+.empty{text-align:center;color:var(--zx-sub,#a9bfd2);margin-top:12vh}.empty svg{width:45%;display:block;margin:0 auto 1em}.lab #sheet{max-height:68%;flex-shrink:1}.lab #board{flex:1 0 29%;border-top:1px solid var(--zx-edge,#345)}.lab #sheet,.lab #board{font-size:calc(var(--sz)*.93);padding:.8vw 1.2vw}.lab .opts{gap:.2em}.lab .opts button{font-size:.86em}#sheet h2{margin-bottom:.28em}#sheet{line-height:1.72}#sheet .opts{margin-top:.35em}.lab .opts button{padding:.18em .5em}
+.compact .opts{grid-template-columns:1fr 1fr}.compact .opts button{padding:.23em .4em}.compact img{max-height:19vh}.geo{position:absolute;transform:translate(-50%,-50%);text-shadow:0 1px 3px var(--zx-shadow,#071625),0 0 4px var(--zx-shadow,#071625);pointer-events:none}#read .katex{margin:0 .16em}</style><link rel="stylesheet" href="class.css?v=ex55">
+<style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
+html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
+html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
+html:is([data-theme=paper],[data-theme=sky]) :is(#sheet,#content) img{filter:none!important;mix-blend-mode:normal!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.zxGold,.hl.man){background:var(--zx-mark)!important;box-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(#slate,#paper,#stage,#stagewrap,main[data-mode=black]){background-color:var(--zx-page)!important;background-image:linear-gradient(var(--zx-grid) 1px,transparent 1px),linear-gradient(90deg,var(--zx-grid) 1px,transparent 1px)!important;background-size:28px 28px!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.geo,#labels *,svg text){text-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) .katex svg{fill:currentColor}
+html:is([data-theme=paper],[data-theme=sky]) :is(.pill.primary,#pens>button[aria-pressed=true],#pens>button[aria-expanded=true],#next){background:var(--zx-main)!important;color:white!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.atlasPDF,.atlasPDF button,.atlasPDF select){background:var(--zx-card);color:var(--zx-text)}
+html[data-theme] #zxTray .zxTheme{max-width:160px}
+html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
+#prints{display:none}
+@media print{
+ @page{size:landscape;margin:0}
+ html[data-theme],html[data-theme] body{display:block!important;overflow:visible!important;height:auto!important;margin:0!important}
+ body:has(#prints>img)>:not(#prints){display:none!important}
+ #prints:has(>img){display:block}
+ #prints>img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid}
+ #prints>img+img{break-before:page}
+}
+@media(min-width:970px) and (max-width:1100px){.pwa-actions{gap:5px}.pwa-actions .pill{padding-inline:8px;font-size:13px}}
+@media print{html:is([data-theme=paper],[data-theme=sky]),html:is([data-theme=paper],[data-theme=sky]) body{background:white!important}#prints img{print-color-adjust:exact}}
+
+html[data-theme] body #stagewrap,html[data-theme] body #stagewrap #stage{background-image:none!important}
+html[data-theme] #stagewrap .vlabel:not(.solidname){border:1px solid var(--zx-edge,#628c95);border-radius:6px;padding:1px 6px;background:var(--zx-card,#102234);color:var(--zx-text,#edf7ff)}
+html[data-theme] #stagewrap .vlabel.back{border-style:dashed;opacity:.85}
+
+
+#stagewrap .vlabel[data-tip]{z-index:6;font-weight:800}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!important}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
+
+</style><header><nav><button onclick="menu.showModal();list.querySelector('.on').scrollIntoView({block:'center'})">☰　目录</button><strong>正弦定理</strong><small id="part"></small></nav><nav><nav id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe" onclick="clearInk()">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></nav><button id="zoom" onclick="document.body.classList.toggle('big');this.classList.toggle('on');fit()">投影大字</button><button onclick="full()">全屏</button></nav></header>
+<main id="main"><section><div class="bar"><b id="tag"></b><div id="grade" hidden><span id="verdict" role="status"></span><button id="check"></button></div><small id="ref"></small></div><div id="sheet"></div><div id="ink"><canvas id="paper"></canvas></div></section>
+<section><div class="bar"><nav id="switcher"><button id="guide" onclick="modeBoard(false)">内置板书</button><button id="freeBtn" onclick="modeBoard(true)">自由黑板</button><button id="annotate" onclick="modeBoard('note')">自由批注</button></nav><b hidden id="heading"></b><small id="note"></small></div><div id="slate" hidden></div><div id="board"></div><div id="lab"><div id="stage"><canvas id="plot"></canvas></div><div id="cue"></div><div id="read"></div><div id="rulers"></div><div id="tools"></div></div></section><canvas id="overlay"></canvas><i id="nib" hidden></i></main>
+<footer><nav><button id="exportBtn" onclick="openExport()">导出 PDF</button><button id="back" onclick="go(n-1)">上一页</button><button id="forward" onclick="go(n+1)">下一页</button><button onclick="resetPage()">重置</button></nav><small id="count"></small><nav><button id="prev" onclick="step(-1)">← 上一步</button><button id="next" onclick="step(1)">下一步 →</button></nav></footer>
+<div id="track"></div><dialog id="menu"><div class="bar"><strong>章节目录</strong><button onclick="menu.close()">关闭</button></div><p>左右键翻步 · 空格推进 · 上下键翻页 · 双击立体图恢复视角</p><div id="list"></div></dialog>
+<dialog id="pdfBox"><h2>导出课堂板书</h2>
+<p id="scopeInfo"></p><label><input type="radio" name="scope" value="used" checked>本次有板书的页</label>
+<label><input type="radio" name="scope" value="single">仅当前页</label>
+<label><input type="checkbox" id="withSteps" checked>包含已展开的内置步骤和数轴</label>
+<p>保留题干、选项、图形和笔迹，隐藏工具栏与判题结果。<br>按当前视角生成深色横版 PDF。iPad 可点开文件后分享保存。</p><p id="pdfStatus" role="status"></p><a hidden id="pdfLink" target="_blank" style="color:#75f4c8">打开 PDF ↗</a>
+<nav><button onclick="pdfBox.close()">取消</button><button id="fallback" onclick="exportLesson(true)">备用打印</button><button id="printAction" class="on" onclick="exportLesson()">下载 PDF</button></nav></dialog><div id="prints"></div>
+<script src=katex/katex.min.js></script><script src=data.js></script><script src="lab.js?v=ex55"></script><script src="class.js?v=lock53"></script>
+<script src="lesson.js?v=ex55"></script><script src="zoom.js?v=lock53"></script><script src="pages.js?v=ex55"></script><script>
+rows.push(['碎玻璃 · 补充导入','小明要配一块完全相同的三角形玻璃，带哪一块最省事？#带①#带②#带③#带①②','①只保留一个完整顶角。②没有完整顶角。','③保留了两个角和完整夹边，可以唯一确定三角形。选C。'])
+rows.push(['求角预备 · 补充','2022山大附中3月T3／c=4，a=4\\sqrt2，A=45°，求\\sin C。','由\\frac a{\\sin A}=\\frac c{\\sin C}。','\\sin C=\\frac{c\\sin A}a=\\frac12。','只求正弦值即可。若进一步求角，需排除150°。'])
+rows[43].lessonId='sine-glass';rows[44].lessonId='sine-angle-prep'
+const order=Array.from({length:43},(_,i)=>i+1);order.splice(18,0,45);order.splice(11,0,44)
+const groups={1:'课程导入',4:'空间想象',7:'学习安排',10:'定理与推导',13:'题型一 · 求边',18:'题型二 · 求角',23:'题型三 · 解的个数',28:'间接应用 · 边角互化',36:'间接应用 · 判断形状',42:'课堂小结'}
+const tex=x=>katex.renderToString('\\displaystyle '+x.replaceAll('°','^\\circ'),{output:'html',strict:false,displayMode:false})
+const fmt=s=>s.split('／').map(t=>t.replace(/[a-zA-Z0-9\\{}_^.,=+\-<>°():\x20]+/g,x=>x.trim()?tex(x.trim()):x)).join('<br>')
+let n=0,k=0,page,steps,hasLab
+function isSSA(id){return id>=19&&id<=27}
+function saveSSA(){
+ if(!isSSA(page))return
+ window.zxInk.set('ssa3/'+page,{u,ang,k,touched,elapsed,zoomLab,panX,panY,phase:window.zxFilter.phase})
+ window.zxSave()
+}
+addEventListener('pagehide',()=>{saveSSA();window.zxFlush()})
+function go(i,end=false,reset=false){
+ if(i<0||i>=order.length)return
+ if(!reset)saveSSA()
+ const state=!reset&&!end&&isSSA(order[i])&&window.zxInk.get('ssa3/'+order[i])
+ if(!reset)remember();window.zxFilter.reset();modeBoard(false,true);stop();menu.close();n=i;page=order[n];k=0
+ let [title,q,...a]=rows[page-1];steps=a;if(end)k=a.length;else if(freePages.has(page)||markedPages.has(page))k=records.get(page)?.progress||0
+ if(state)k=state.k
+ main.dataset.ssa=isSSA(page)?String(page):""
+ ;(isSSA(page)?note.parentElement:stage).append(lensBar)
+ hasLab=[1,3,4,5,6,12,19,20,21,22,23,24,25,26,27,29,30,38,39,41].includes(page)
+ main.className=hasLab?'lab':'';lab.hidden=!hasLab;ink.hidden=hasLab;toggleInk(false)
+ if(hasLab)sheet.after(board);else lab.before(board)
+ let [stem,...options]=q.split('#'),parts=stem.split('／')
+ part.innerHTML=fmt(groups[Object.keys(groups).filter(x=>+x<=(page===44?11:page===45?18:page)).pop()])
+ tag.innerHTML=page===6?fmt('2023全国高考第12题'):options.length?'选择探究':page>=13&&page<=41?'思考与练习':'课堂探究'
+ ref.innerHTML=page>=44?'补充 · 幻灯片 '+tex(page===44?'13':'22'):'原稿 '+tex(String(page))
+ sheet.innerHTML='<h2>'+fmt(title)+'</h2>'+(parts.length>1&&/^20/.test(parts[0])?'<small>'+fmt(parts.shift())+'</small>':'')+fmt(parts.join('／'))+(page===44?'<img src="images/c30dca817fd6448f.png">':'')+'<div class="opts">'+options.map((x,j)=>'<button data-letter="'+'ABCD'[j]+'"><b>'+tex('ABCD'[j])+'</b><span>'+fmt(x)+'</span></button>').join('')+'</div>'
+ quiz();sheet.className=[20,22,26,44].includes(page)?"compact":"";sheet.scrollTop=0;heading.textContent=hasLab?'几何实验':'分步板书';note.textContent=hasLab?(page>=4&&page<=6?'拖动画布旋转 · 滑杆探索':'拖动亮点探索'):'左侧空白处可书写'
+ note.dataset.was=note.textContent;list.innerHTML=order.map((p,j)=>(groups[p]?'<b>'+fmt(groups[p])+'</b>':'')+'<button class="'+(i===j?'on':'')+'" onclick="go('+j+')">'+(p>=44?'＋':tex(String(p).padStart(2,'0')))+'　'+fmt(rows[p-1][0])+'</button>').join('')
+ back.disabled=!i;forward.disabled=i===44;fingers.clear();if(hasLab)initLab();render();syncLock();repaint();if(state){
+  ;({u,ang,touched,elapsed,zoomLab,panX,panY}=state)
+  slider.value=u;atlas.sync(false);draw()
+  document.querySelectorAll('.zxFilter button')[state.phase]?.click()
+ }else if(!isSSA(page)&&(viewLocked()||freePages.has(page)||markedPages.has(page)))restoreView();if(freePages.has(page)||markedPages.has(page)){modeBoard(freePages.has(page)?true:'note')}
+}
+function render(){
+ rulers.replaceChildren();if(hasLab)syncStep()
+ if(isSSA(page))atlas.sync(false)
+ board.innerHTML=k?steps.slice(0,k).map((s,i)=>'<div class="line"><b>'+tex(String(i+1).padStart(2,'0'))+'</b><div>'+fmt(s)+'</div></div>').join(''):hasLab?'<small>先观察，再按下一步展开板书。</small>':'<div class="empty"><svg viewBox="0 0 250 130"><path d="M20 112L110 16L230 112Z" fill="#173436" stroke="#78f3ce" stroke-width="2"/><path d="M110 16V112M110 101h11v11" stroke="#ffc878" stroke-dasharray="5 3" fill="none"/></svg>先独立思考，再展开板书</div>'
+ count.innerHTML=fmt('第'+(n+1)+'页，共45页　·　板书'+k+'步，共'+steps.length+'步')
+ prev.disabled=!n&&!k;next.disabled=n===44&&k===steps.length;next.textContent=k===steps.length?(n===44?'本讲结束':'下一页 →'):'下一步 →';track.style.width=(n+1)/45*100+'%';fit();atlas.sync()
+}
+function fit(){board.scrollTop=board.scrollHeight;if(hasLab){draw();repaint()}}
+window.zxStepInfo=()=>({idx:k,end:steps.length,flat:freeMode||annotating&&!hasLab})
+function step(d){if(annotating&&hasLab){if(k+d>=0&&k+d<=steps.length){k+=d;render();touched=true;draw();prev.disabled=!k;next.disabled=k===steps.length;next.textContent="下一图 →"}return}if(freeMode||annotating){go(n+d);return}if(k+d<0)go(n-1,true);else if(k+d>steps.length)go(n+1);else{k+=d;render()}}
+function full(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}
+onkeydown=e=>{if(pdfBox.open||menu.open||e.repeat&&e.key==='r'||e.target.tagName==='INPUT'&&e.key.startsWith('Arrow'))return;let fn={ArrowRight:()=>step(1),' ':()=>step(1),ArrowLeft:()=>step(-1),ArrowUp:()=>go(n-1),ArrowDown:()=>go(n+1),r:()=>{resetPage()},f:full}[e.key];if(fn){e.preventDefault();fn()}}
+new ResizeObserver(fit).observe(stage);go(0);new ResizeObserver(repaint).observe(overlay)
+</script></html>
+
+

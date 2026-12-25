@@ -1,0 +1,631 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><script>// The compiler and the lesson runtime use the same roles.
+;(function(root){
+ const themes={
+  dark:{name:'深海夜蓝',pen:['#ffca68','#75f4c8','#fb7185','#f1f6ff','#5eb8ff'],gold:'#ffca68',mark:'#795721',marker:'#ffbf38',page:'#08101a'},
+  paper:{name:'宣纸晨光',page:'#f5f1e8',grid:'rgba(120,104,78,.11)',card:'#fffdf8',edge:'#dad1bf',text:'#1e293b',sub:'#556270',main:'#0d7a6f',gold:'#b56500',red:'#c73446',mark:'rgba(245,180,50,.34)',marker:'rgba(217,130,0,.32)',pen:['#c46900','#0d7a6f','#cc2e42','#1c2838','#1a66cc'],soft:[.11,.13,.10]},
+  sky:{name:'晴空讲义',page:'#eff5fb',grid:'rgba(36,88,140,.09)',card:'#fff',edge:'#c9d9ea',text:'#0f2136',sub:'#4b627a',main:'#1268a8',gold:'#b86b00',red:'#d12f47',mark:'rgba(250,192,62,.36)',marker:'rgba(210,136,0,.32)',pen:['#c96a00','#0b7870','#d42a40','#102542','#1858c8'],soft:[.10,.12,.10]}
+ }
+ const colors=/#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})\b|rgba?\([\d.,%\s]+\)/gi
+ function rgb(v){
+  if(v.startsWith('#')){
+   let h=v.slice(1)
+   if(h.length<=4)h=h.replace(/./g,c=>c+c)
+   const [r,g,b,a=255]=h.match(/../g).map(x=>parseInt(x,16))
+   return [r,g,b,a/255]
+  }
+  return v.slice(v.indexOf('(')+1,-1).split(',').map(Number)
+ }
+ function role(v,prop=''){
+  const [r,g,b,a=1]=rgb(v),high=Math.max(r,g,b)
+  if(!a)return
+  const bg=/background|shadow/.test(prop),edge=/border|outline|line$/.test(prop)
+  if(prop==='--edge'||prop==='--line')return 'edge'
+  if(/shadow/.test(prop))return 'shadow'
+  if(edge&&(high<130||Math.max(r,g,b)-Math.min(r,g,b)<40))return 'edge'
+  if(high<85){
+   if(/^(color|fill|stroke)$/.test(prop))return 'on'
+   if(g>r*1.7&&g>b*.92&&g>43)return 'mainSoft'
+   return high<=27?'page':'card'
+  }
+  let k=r>b+32&&r>g+15?(g>b+26?'gold':'red'):
+   g>r+44&&g>b-18?'main':b>r+55?(r>145&&g<165?'purple':'blue'):
+   high<140?'edge':high<215?'sub':'text'
+  if(a<.27||bg&&a<.5){
+   if(['main','gold','red','blue','purple'].includes(k))return k+'Soft'
+   return a<.13?'grid':'edge'
+  }
+  if(bg&&['text','sub','edge'].includes(k))return 'card'
+  return k
+ }
+ for(const p of [themes.paper,themes.sky]){
+  Object.assign(p,{on:'#ffffff',blue:'#2067a5',purple:'#7545a2',shadow:'rgba(42,49,57,.09)'})
+  ;['main','gold','red','blue','purple'].forEach((k,i)=>p[k+'Soft']='rgba('+rgb(p[k]).slice(0,3).join(',')+','+(p.soft[i]||p.soft[0])+')')
+ }
+ function css(s){
+  return s.replace(/([-\w]+)\s*:\s*([^;{}]+)/g,(all,prop,val)=>{
+   if(/url\(|var\(--zx-/.test(val))return all
+   return all.replace(colors,c=>{
+    const k=role(c,prop)
+    return k?'var(--zx-'+k+','+c+')':c
+   })
+  })
+ }
+ const api={themes,role,rgb,colors,css}
+ if(typeof window==='undefined')module.exports=api
+ else root.zxPalette=api
+})(globalThis)
+;(()=>{
+ const {themes,colors,rgb,role}=window.zxPalette,root=document.documentElement,key='zx:theme:v1'
+ const valid=v=>Object.hasOwn(themes,v)
+ let current='dark',host
+ try{if(parent!==window&&parent.location.origin===location.origin)host=parent.zxTheme}catch{}
+ try{current=host?.id||localStorage.getItem(key)}catch{}
+ if(!valid(current))current='dark'
+ const listeners=new Set(),menus=new Set()
+ function apply(id){
+  const p=themes[id]
+  current=id
+  root.dataset.theme=id
+  for(const k of Object.keys(themes.sky)){
+   if(['name','pen','soft'].includes(k))continue
+   root.style.setProperty('--zx-'+k,id==='dark'?'':p[k])
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',p.page)
+  for(const m of menus)m.value=id
+  for(const fn of listeners)fn(id)
+ }
+ function set(id,save=true){
+  if(!valid(id)||id===current)return
+  if(save&&host)return host.set(id)
+  if(save)try{localStorage.setItem(key,id)}catch{}
+  apply(id)
+ }
+ apply(current)
+ if(host){
+  host.listen(setLocal)
+  addEventListener('pagehide',()=>host.remove(setLocal),{once:true})
+ }else addEventListener('storage',e=>{if(e.key===key)set(e.newValue,false)})
+ function setLocal(id){set(id,false)}
+ function menu(parent){
+  const el=document.createElement('select')
+  el.className='zxTheme pill';el.setAttribute('aria-label','主题')
+  for(const [id,p] of Object.entries(themes))el.add(new Option('主题 · '+p.name,id))
+  el.value=current;el.onchange=()=>set(el.value);menus.add(el);parent.append(el)
+ }
+ function ink(s){
+  const i=s.slot??themes.dark.pen.indexOf(s.c?.toLowerCase())
+  return s.marker?themes[current].marker:themes[current].pen[i]||s.c
+ }
+ // Convert dynamic styles to CSS variables once, including generated SVG diagrams.
+ function inline(el){
+  if(!el.style||el===root)return
+  for(const k of ['color','background-color','border-color','fill','stroke']){
+   const v=el.style.getPropertyValue(k)
+   if(/^rgb/.test(v)){
+    const t=role(v,k)
+    if(t)el.style.setProperty(k,'var(--zx-'+t+','+v+')',el.style.getPropertyPriority(k))
+   }
+  }
+  if(el instanceof SVGElement)for(const k of ['fill','stroke']){
+   const v=el.getAttribute(k)
+   if(v&&/^(#|rgb)/.test(v)){
+    const t=role(v)
+    if(t)el.setAttribute(k,'var(--zx-'+t+','+v+')')
+   }
+  }
+ }
+ const selector='[style],[fill],[stroke]'
+ function scan(el){inline(el);el.querySelectorAll(selector).forEach(inline)}
+ document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',themes[current].page)
+  const bar=document.querySelector('.pwa-actions')
+  if(bar)menu(bar)
+  scan(document.body)
+  new MutationObserver(records=>{
+   const dirty=new Set()
+   for(const r of records){
+    if(r.type==='attributes')dirty.add(r.target)
+    else for(const n of r.addedNodes)if(n.nodeType===1)scan(n)
+   }
+   dirty.forEach(inline)
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','fill','stroke']})
+ })
+ window.zxTheme={get id(){return current},get light(){return current!=='dark'},get p(){return themes[current]},set,menu,ink,listen:f=>listeners.add(f),remove:f=>listeners.delete(f)}
+})()
+;(()=>{
+ const {themes,role,colors,rgb}=zxPalette
+ const canonical={page:'#080f19',card:'#101b29',edge:'#34485a',text:'#edf4f2',sub:'#a5b4c3',main:'#75f4c8',gold:'#ffca68',red:'#fb7185',blue:'#70bcff',purple:'#a78bfa',on:'#09231d',mark:'#795721',grid:'#8dbcea1c',mainSoft:'#75f4c81c',goldSoft:'#ffca6821',redSoft:'#fb71851a',blueSoft:'#38bdf81a',purpleSoft:'#a78bfa1a'}
+ const reverse={}
+ // Palette hex values carry alpha=1, while computed rgb() usually omits it.
+ // Match the full RGBA tuple so opaque text and translucent tints stay distinct.
+ const key=([r,g,b,a=1])=>[r,g,b,a].join()
+ for(const id of ['paper','sky']){
+  reverse[id]=new Map()
+  for(const k of Object.keys(canonical))reverse[id].set(key(rgb(themes[id][k])),k)
+ }
+ function map(c,id,src='dark',kind=''){
+  if(typeof c!=='string'||!/^#|^rgb/.test(c))return c
+  if(id==='dark'&&src==='dark')return c
+  const [r,g,b,a=1]=rgb(c)
+  if(!a)return c
+  let k=reverse[src]?.get(key([r,g,b,a]))
+  if(c==='#795721'||c==='#645327')k='mark'
+  if(!k&&id==='dark')return c
+  k=k||role(c,kind)
+  if(kind==='color'&&['on','page','card'].includes(k))k='text'
+  if(kind==='color'&&k==='edge')k='sub'
+  if(kind==='background'&&['page','card','on'].includes(k)&&id!=='dark')return '#fff'
+  return (id==='dark'?canonical:themes[id])[k]||c
+ }
+ // Record only the current plot's immediate-mode commands. Replaying doesn't call lesson logic.
+ function plot(canvas){
+  if(canvas.zxContext)return canvas.zxContext
+  const ctx=canvas.getContext('2d'),ops=[]
+  function paint(g,k,v,id){
+   g[k]=/^(fillStyle|strokeStyle|shadowColor)$/.test(k)?map(v,id):v
+  }
+  const proxy=new Proxy(ctx,{
+   get(g,k){
+    if(k==='beginFrame')return ()=>{ops.length=0}
+    if(typeof g[k]!=='function')return g[k]
+    return (...a)=>{ops.push([k,a,true]);return g[k](...a)}
+   },
+   set(g,k,v){ops.push([k,v,false]);paint(g,k,v,zxTheme.id);return true}
+  })
+  function replay(g,id){
+   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
+   for(const [k,v,fn] of ops)if(fn)g[k](...v);else paint(g,k,v,id)
+  }
+  canvas.zxImages=()=>{
+   const copy=document.createElement('canvas')
+   copy.width=canvas.width;copy.height=canvas.height
+   const g=copy.getContext('2d')
+   return Object.fromEntries(Object.keys(themes).map(id=>{copy.width=canvas.width;replay(g,id);return [id,copy.toDataURL()]}))
+  }
+  canvas.zxReplay=id=>replay(ctx,id)
+  return canvas.zxContext=proxy
+ }
+ // Apply light materials only during the draw. Animation code always sees original values.
+ function three(renderer,scene,camera){
+  const canvas=renderer.domElement
+  function draw(id){
+   if(id==='dark')return renderer.render(scene,camera)
+   const changed=new Map(),emission=new Map(),lights=[],opacity=[],p=themes[id]
+   const bg=renderer.getClearColor(new THREE.Color()).clone(),alpha=renderer.getClearAlpha()
+   try{
+    if(alpha)renderer.setClearColor(p.card,alpha)
+    scene.traverseVisible(o=>{
+     if(o.isLight){lights.push([o,o.intensity]);o.intensity*=o.isHemisphereLight?1.13:.9}
+     if(!o.material)return
+     if(o.type==='GridHelper'||o.isGridHelper){opacity.push([o.material,o.material.opacity]);o.material.opacity=.14;return}
+     for(const m of [].concat(o.material)){
+      if(!m?.color||changed.has(m))continue
+      const c='#'+m.color.getHexString()
+      changed.set(m,m.color.clone())
+      const k=role(c)
+      const accent=k==='main'?p.pen[1]:p[k]
+      // Polyhedron edges are emissive tube meshes, not THREE.Line instances.
+      const special={edge:p.text,hidden:p.sub,valid:p.pen[1],invalid:p.red,vertex:p.gold,section:p.gold,helper:'#7c3da6',projection:'#00659f',P:p.gold,Q:p.red,selection:p.main}[m.userData?.role]
+      if(special){
+       if(m.emissive){emission.set(m,m.emissive.clone());m.emissive.setHex(0)}
+       m.color.set(special).convertSRGBToLinear()
+      }
+      else if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
+       emission.set(m,m.emissive.clone())
+       m.emissive.setHex(0)
+       m.color.set(c==='#dff4ff'?p.text:c==='#627d9c'?p.sub:p.pen[1])
+      }
+      else if(o.isLine||o.isPoints||o.isSprite)m.color.set(accent&&k!=='card'&&k!=='page'?accent:p.text)
+      else if(accent&&!m.map)m.color.lerp(new THREE.Color(accent),.36)
+     }
+    })
+    renderer.render(scene,camera)
+   }finally{
+    for(const [m,c] of changed)m.color.copy(c)
+    for(const [m,c] of emission)m.emissive.copy(c)
+    for(const [m,v] of opacity)m.opacity=v
+    for(const [l,v] of lights)l.intensity=v
+    if(alpha)renderer.setClearColor(bg,alpha)
+   }
+  }
+  canvas.zxReplay=draw
+  canvas.zxImages=()=>{
+   try{return Object.fromEntries(Object.keys(themes).map(id=>{draw(id);return [id,canvas.toDataURL()]}))}
+   finally{draw(zxTheme.id)}
+  }
+  draw(zxTheme.id)
+ }
+ zxTheme.listen(id=>document.querySelectorAll('canvas').forEach(c=>c.zxReplay?.(id)))
+ function image(canvas){return zxMedia.recording&&canvas.zxImages?canvas.zxImages():canvas.toDataURL()}
+ function frame(f,src){
+  const id=zxTheme.id
+  const ops=f.ops.filter(o=>o[1]!=='handwriting').map(([optional,name,args])=>{
+   const a=args.slice(),color=(i,kind)=>a[i]=map(a[i],id,src,kind)
+   if(name==='box'){color(4,a[3]<=3?'color':'background');color(6,'border')}
+   if(name==='text')color(2,'color')
+   if(name==='svg'){
+    // Older KaTeX radicals have no role flag, but use a 400em extender.
+    const kind=a[10]==='math'||a[2]?.d?.includes('400000')?'color':''
+    color(3,kind);color(4,kind)
+   }
+   if(name==='image'){
+    if(typeof a[0]==='object')a[0]=a[0][id]
+    else if(/^https?:/.test(a[0])){
+     // Service worker serves only the installed version. Scans retain their hashed names.
+     const url=new URL(a[0]),asset=url.pathname.match(/\/lesson\/([a-z]+)\/[a-f0-9]+\/((?:assets\/img|images)\/[\w.-]+)$/)
+     if(url.origin===location.origin&&asset&&location.pathname.includes('/lesson/'+asset[1]+'/'))a[0]=new URL(asset[2],location.href).href
+    }
+    else if(a[0].startsWith('data:image/svg+xml')&&src!==id){
+     const i=a[0].indexOf(',')+1
+     a[0]=a[0].slice(0,i)+encodeURIComponent(decodeURIComponent(a[0].slice(i)).replace(colors,c=>map(c,id,src)))
+    }
+   }
+   return [optional,name,a]
+  })
+  return {...f,ops}
+ }
+ window.zxMedia={plot,three,image,frame,recording:false}
+})()
+</script><meta name=viewport content="width=device-width,initial-scale=1"><script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script>// R is opposite theta, L is the given adjacent side. Shared by both SSA lessons.
+window.SSA=(()=>{
+ const {sin,cos,PI,sqrt,abs,max,min}=Math
+ function solve(theta,L,R){
+  const t=theta*PI/180,h=L*sin(t),d=theta===90?0:L*cos(t)
+  const eps=32*Number.EPSILON*max(R,L)
+  const tangent=abs(R-h)<=eps,endpoint=abs(R-L)<=eps
+  const delta=tangent?0:sqrt(max(0,(R-h)*(R+h)))
+  const allRoots=R<h-eps?[]:tangent?[d]:endpoint?[min(0,2*d),max(0,2*d)]:[d-delta,d+delta]
+  return {t,h,d,L,R,allRoots,roots:allRoots.filter(v=>v>0),endpoint,tangent}
+ }
+ // Keep the markers linear. Separate the five captions with leaders, even for tiny x.
+ function axis(theta,L,R,limit,moving=false,active=true){
+  const {h}=solve(theta,L,R),acute=theta<90,y=moving?58:36
+  const px=v=>26+474*v/(moving?limit+.2:limit),H=px(h),P=px(L),B=px(R)
+  const ink='#d6e4f0',colors=['#afc2d5','#75f4c8','#ff9791']
+  let body=''
+  function text(x,y,s,c=ink,size=21){
+   body+='<text x="'+x+'" y="'+y+'" style="text-anchor:middle;font-size:'+size+'px;fill:'+c+'">'+s+'</text>'
+  }
+  function line(x,y,X,Y,c=ink,w=2){
+   body+='<path d="M'+x+' '+y+'L'+X+' '+Y+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"/>'
+  }
+  const ticks=acute?[26,H,P,500]:[26,P,500]
+  const counts=acute?[0,1,2,1,1]:[0,0,1]
+  line(26,y,518,y);line(508,y-7,518,y);line(508,y+7,518,y)
+  text(18,y-13,0);text(535,y-6,'b')
+  ticks.slice(1).forEach((x,i)=>{
+   line(ticks[i],y,x,y,colors[counts[i*2]],4)
+   if(i===ticks.length-2)return
+   const tx=moving?(i?max(166,P+20):max(79,H-30)):x
+   line(x,y-3,tx,y-13)
+   if(moving&&!i){
+    text(tx,19,'√3 x',ink,19);line(tx-23,24,tx+23,24);text(tx,42,'2',ink,18)
+   }else text(tx,y-16,moving?'x':i||!acute?(L===2?'2':'√2'):L===2?(theta===45?'√2':'√3'):'1')
+  })
+  const pos=acute?[(26+H)/2,H,(H+P)/2,P,(P+500)/2]:[(26+P)/2,P,(P+500)/2]
+  const slots=acute?[56,158,260,362,464]:[105,275,442]
+  pos.forEach((x,i)=>{
+   const c=colors[counts[i]]
+   if(i%2)body+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+(acute?c:'#101b29')+'" stroke="'+c+'" stroke-width="2"/>'
+   line(x,y+5,slots[i],y+20,c,1.25)
+   text(slots[i],y+40,counts[i]+'解',c)
+  })
+  if(active)body+='<line x1="'+B+'" x2="'+B+'" y1="'+(y-10)+'" y2="'+(y+11)+'" stroke="#ffca68" stroke-width="4"/>'
+  return '<svg viewBox="0 0 554 '+(y+48)+'" role="img" aria-label="对边 b 轴，'+counts.join('、')+' 解">'+body+'</svg>'
+ }
+ return {solve,axis}
+})()
+</script><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>三角形多解问题</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--zx-page,#080f18);color:var(--zx-text,#edf4f2);font:16px "Microsoft YaHei";--g:var(--zx-main,#75f4c8);--y:var(--zx-gold,#ffca68);--size:clamp(18px,min(1.52vw,2.75vh),32px);height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer,nav,.row{display:flex;align-items:center;gap:9px}header,footer{padding:12px 2vw;background:var(--zx-card,#0d1722);justify-content:space-between}
+strong{font-size:1.28em}b{color:var(--g)}small{color:var(--zx-sub,#abbdcc);font-size:.92em}
+button{cursor:pointer;background:var(--zx-card,#152537);color:var(--zx-text,#deebf5);font:inherit;border:1px solid var(--zx-edge,#344b61);border-radius:9px;padding:9px 15px;transition:.16s}button:hover,.active{background:var(--zx-mainSoft,#143934);border-color:var(--zx-main,#509e90);color:var(--g)}button:disabled{opacity:.4;cursor:default}
+#next{background:var(--g);color:var(--zx-on,#09231d);font-weight:bold;min-width:126px}
+main{display:grid;grid-template-columns:44% 1fr;padding:1.15vw;gap:1vw;min-height:0}
+section{border:1px solid var(--zx-edge,#2b4054);border-radius:16px;overflow:auto;background:var(--zx-card,#101b28);min-width:0}
+article{padding:1.5vw;font-size:var(--size);line-height:1.78}
+#source{color:var(--g);font-size:.85em;margin-bottom:1em}
+#opts{display:grid;grid-template-columns:41% 59%;gap:.52em 0;margin-top:.8em}
+#opts.full{grid-template-columns:100%}
+.win{background:var(--zx-mainSoft,#153d39);color:var(--g)}.lose{color:var(--zx-red,#ff96a3);background:var(--zx-card,#412532)}
+m{font:1.12em "Cambria Math","Times New Roman";white-space:nowrap}i{font-family:"Times New Roman"}f{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.83em;line-height:1.13;margin:0 .1em}f span+span{border-top:1px solid}
+#board{border-top:1px solid var(--zx-edge,#30465c);margin-top:1em;padding-top:.8em}h3{font-size:1em;margin:0 0 .4em;color:var(--y)}
+#board div{margin:.28em 0}#board div:last-child{color:var(--g)}
+#stage{display:grid;grid-template-rows:auto minmax(220px,1fr) auto auto;background:radial-gradient(ellipse at 50% 45%,var(--zx-card,#152b40),transparent 70%),radial-gradient(var(--zx-card,#23364b) 1px,transparent 1px) 0 0/25px 25px,var(--zx-card,#0c1623)}
+#top{justify-content:space-between;padding:14px 20px;font-size:var(--size)}#count{color:var(--y)}
+svg{width:100%;height:100%;touch-action:none;user-select:none}
+svg text{font:italic 24px "Times New Roman";paint-order:stroke;stroke:var(--zx-on,#102032);stroke-width:5;stroke-linejoin:round}
+#live{text-align:center;color:var(--y);padding:8px;font-size:var(--size)}
+#control{background:var(--zx-card,#122131);padding:12px 18px}
+input{accent-color:var(--g);flex:1;min-width:60px;height:28px;cursor:pointer}#presets{justify-content:center;flex-wrap:wrap;margin-top:8px}#presets button{padding:6px 13px}
+#progress{flex:1;max-width:420px}#progress button{flex:1;padding:4px 0;border:0;background:var(--zx-card,#32465c)}#progress .done{background:var(--g)}
+.big{--size:clamp(22px,1.79vw,38px);font-size:18px}.big article{line-height:1.46;padding:1vw}.big #board{margin-top:.55em;padding-top:.5em}.big #source{margin-bottom:.6em}.big #opts{margin-top:.4em}.big svg text{font-size:26px}
+.show{animation:appear .32s ease-out}@keyframes appear{from{opacity:.15;transform:translateY(5px)}}
+@media(max-width:1150px),(max-height:740px){button{padding:7px 10px}header,footer{padding:8px 12px}body{font-size:14px}article{line-height:1.6}#top{padding:10px 14px}}
+@media(max-width:900px),(max-height:520px){body{height:100dvh}header,footer{flex-wrap:wrap}main{grid-template-columns:100%;gap:12px;padding:10px}article{padding:16px}#stage{min-height:480px}footer{position:sticky;bottom:0}#progress,footer small{display:none}nav{order:3;width:100%;justify-content:center}button{padding:7px}strong{font-size:16px}#opts{grid-template-columns:100%}.row{gap:5px}}
+.track{display:block;width:100%;height:auto;max-height:14vh;margin-top:.4em}
+.track text,.big .track text{font:600 23px "Microsoft YaHei";text-anchor:middle;stroke:none;fill:var(--zx-text,#edf4f2)}
+#presets button{display:flex;align-items:center;justify-content:center;height:2.8em;min-width:3.5em;padding:0 .72em}
+#value{flex:0 0 6.6em;height:2.45em;display:flex;align-items:center}
+#value m{font-variant-numeric:tabular-nums;font-family:Consolas,monospace}
+#live{min-height:2.75em;display:flex;align-items:center;justify-content:center}
+
+.big .track text{font-size:25px}
+#board.dual{margin-top:.45em;padding-top:.35em}
+.dual .track{margin:0;max-height:11.5vh}#board.dual div{margin:.12em 0}
+.dual h3{margin-bottom:.2em}
+article:has(.dual){line-height:1.35;padding:1vw}
+article:has(.dual) #source{margin-bottom:.3em}
+article:has(.dual) #opts{margin-top:.35em;gap:.25em}
+h3 small{float:right;color:var(--zx-gold,#ffca68);font-weight:400}
+
+.dual button{display:block;width:100%;text-align:left;background:transparent;padding:0 .24em;line-height:1.32;border-color:transparent;opacity:.58;transition:none}
+.dual button[aria-pressed=true]{opacity:1;background:var(--zx-card,#152637);border-color:var(--zx-edge,#547089)}
+.dual button:hover{border-color:var(--zx-gold,#ffca68)}
+#mode button{border-radius:2em;padding:.3em .58em;font-size:.83em}
+#mode button+button{margin-left:.32em}
+#mode button[aria-pressed=true]{background:var(--zx-mainSoft,#16433e);color:var(--g);border-color:var(--g)}
+#top:has(button){padding:8px 12px}
+#top:has(button) #count{font-size:.85em}
+#value{flex-basis:7.6em}
+#main section#stage{grid-template-rows:54px minmax(160px,1fr) 62px auto 38px}
+#main #stage #control{padding:6px 8px}
+#main #presets{gap:4px;flex-wrap:nowrap}
+#main #presets button{padding:0 .42em;min-width:0;white-space:nowrap}
+#main .track{height:clamp(78px,12vh,140px);margin:0}
+#main .dual .track{height:clamp(62px,9vh,110px)}
+#main .track svg{display:block}
+#main .track svg text{font-style:normal}
+#main #board h3{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#main #board h3 small{font-size:.82em}
+#main #top{padding:4px 10px}
+#main #live{min-height:0;font-size:clamp(15px,1.4vw,26px)}
+</style>
+<style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
+html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
+html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
+html:is([data-theme=paper],[data-theme=sky]) :is(#sheet,#content) img{filter:none!important;mix-blend-mode:normal!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.zxGold,.hl.man){background:var(--zx-mark)!important;box-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(#slate,#paper,#stage,#stagewrap,main[data-mode=black]){background-color:var(--zx-page)!important;background-image:linear-gradient(var(--zx-grid) 1px,transparent 1px),linear-gradient(90deg,var(--zx-grid) 1px,transparent 1px)!important;background-size:28px 28px!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.geo,#labels *,svg text){text-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) .katex svg{fill:currentColor}
+html:is([data-theme=paper],[data-theme=sky]) :is(.pill.primary,#pens>button[aria-pressed=true],#pens>button[aria-expanded=true],#next){background:var(--zx-main)!important;color:white!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.atlasPDF,.atlasPDF button,.atlasPDF select){background:var(--zx-card);color:var(--zx-text)}
+html[data-theme] #zxTray .zxTheme{max-width:160px}
+html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
+#prints{display:none}
+@media print{
+ @page{size:landscape;margin:0}
+ html[data-theme],html[data-theme] body{display:block!important;overflow:visible!important;height:auto!important;margin:0!important}
+ body:has(#prints>img)>:not(#prints){display:none!important}
+ #prints:has(>img){display:block}
+ #prints>img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid}
+ #prints>img+img{break-before:page}
+}
+@media(min-width:970px) and (max-width:1100px){.pwa-actions{gap:5px}.pwa-actions .pill{padding-inline:8px;font-size:13px}}
+@media print{html:is([data-theme=paper],[data-theme=sky]),html:is([data-theme=paper],[data-theme=sky]) body{background:white!important}#prints img{print-color-adjust:exact}}
+
+html[data-theme] body #stagewrap,html[data-theme] body #stagewrap #stage{background-image:none!important}
+html[data-theme] #stagewrap .vlabel:not(.solidname){border:1px solid var(--zx-edge,#628c95);border-radius:6px;padding:1px 6px;background:var(--zx-card,#102234);color:var(--zx-text,#edf7ff)}
+html[data-theme] #stagewrap .vlabel.back{border-style:dashed;opacity:.85}
+
+
+#stagewrap .vlabel[data-tip]{z-index:6;font-weight:800}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!important}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
+
+</style><header><strong><b>△</b> 三角形多解问题</strong><nav><button>01　唯一解</button><button>02　逐项判断</button><button>03　两解条件</button></nav><div class=row><button id=zoom>投影大字</button><button id=screen>全屏</button></div></header>
+<main id="main"><section><article><div id=triQuestion><div id=source></div><div id=stem></div><div id=opts></div></div><div id=board></div></article></section>
+<section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section><canvas id="overlay"></canvas><div hidden id="nib"></div></main>
+<footer><div class=row><button id=reset>↺ 重置本题</button><div id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></div><button id="exportBtn">导出 PDF</button></div><div id=progress class=row></div><div class=row><small id=step></small><button id=prev>上一步</button><button id=next>下一步 →</button></div></footer>
+<script>
+const $=id=>document.getElementById(id),r=Math.sqrt(3),t=Math.SQRT2,u=4*r/3;
+const math=s=>s.replace(/@(.*?)@/g,(_,v)=>'<m>'+v.replace(/[ABCHabcxyπ]/g,l=>'<i>'+l+'</i>').replace(/\{(.*?)\/(?!i>)(.*?)\}/g,'<f><span>$1</span><span>$2</span></f>')+'</m>');
+const items=[
+['2022 晋城一中高一年级 3 月月考 T6','已知 @△ ABC@ 的内角 @A, B, C@ 的对边分别为 @a, b, c@，若 @B = {π/3}, a = 2, b = x > 0@，若 @△ ABC@ 只有一解，则实数 @x@ 的取值范围为（　）',['@x ≥ 2@','@x = √3@','@√3 < x < 2@','@x ≥ 2@ 或 @x = √3@'],[
+['读题 · 确定已知量','固定 @BC = 2@ 和 @∠B = 60°@。','若先求角 @A@，它能取哪些值？'],
+['限制角的范围','@A + C = π − {π/3} = {2π/3}@，且 @A, C > 0@。','只保留 @0 < A < {2π/3}@ 的正弦曲线，两个端点都不取。'],
+['正弦定理 · 数交点','@{2/sin A} = {x/sin B}@，所以 @sin A = {√3/x}@。','拖动水平线，每个有效交点对应一个角 @A@。'],
+['观察峰值','当 @x = √3@ 时，水平线经过最高点。','此时只有 @A = {π/2}@。再增大 @x@ 会怎样？'],
+['检查右端点','当 @x = 2@ 时，@sin A = {√3/2}@。','@A = {2π/3}@ 会使 @C = 0@，故只取 @A = {π/3}@。'],
+['换个视角 · 圆与射线','以 @C@ 为圆心、@x@ 为半径作圆，找射线 @BA@ 上的点 @A@，排除 @B@。','垂距 @CH = 2 sin 60° = √3@。'],
+['检查退化情形','@x = 2@ 时圆经过 @B@。若 @A@ 与 @B@ 重合，@AB = 0@，不能构成三角形。','圆与开射线只有一个有效交点。'],
+['数轴法 · 两点三段','相切或半径不小于 @BC@ 时恰有一解。','唯一解选 D　@x ≥ 2@ 或 @x = √3@。']]],
+['2022 山西省高一年级 3 月联考 T12AB','在 @△ ABC@ 中，内角 @A, B, C@ 所对的边分别为 @a, b, c@，且 @c = √2@，则下列选项正确的是（　）',['若 @B = {π/4}, 1 < b < √2@，则 @△ ABC@ 有两解','若 @B ∈ ({π/2}, π), b > √2@，则 @△ ABC@ 无解'],[
+['读题 · 固定边','@AB = c = √2@。给定角 @B@ 后，点 @C@ 在哪条射线上？'],
+['A 项 · 作垂线','作射线 @BC@，从 @A@ 作垂线，垂足为 @H@。','@AH = √2 sin {π/4} = 1@。'],
+['A 项 · 改变半径','以 @A@ 为圆心、@b@ 为半径作圆。','比较 @b@ 与 @AH, AB@，观察两个交点的位置。'],
+['A 项 · 判断','@AH < b < AB@，圆与射线在 @H@ 两侧各有一个交点。','A 正确，有两解。'],
+['B 项 · 改为钝角','以 @B = 120°@ 为例，垂足 @H@ 落在射线 @BC@ 的反向延长线上。','对任意钝角 @B@，点 @C@ 从 @B@ 沿射线前进，@HC@ 增大，@AC@ 也随之增大。'],
+['B 项 · 检查交点','@b > AB = √2@，所以 @B@ 在圆内。','射线从圆内出发，只会穿出圆周一次。'],
+['数轴法 · 双轨对比']]],
+['2020 山西实中高一年级 3 月月考 T13','在 @△ ABC@ 中，@a = x, b = 2, B = 60°@，若该三角形有两解，则 @x@ 的取值范围为____',[],[
+['读题 · 交换变量','现在 @AC = 2@ 固定，@BC = x@ 可变。','改变 @x@，圆心和半径各怎样变化？'],
+['移动圆心','以 @C@ 为圆心，固定半径 @2@ 作圆。','拖动 @C@，观察圆与开射线 @BA@ 的交点。'],
+['读对边 b 轴 · 两解','金线 @b = 2@ 固定。两解时，金线在 @CH@ 和 @CB@ 之间。','@h < b < a@，即 @{√3 x/2} < 2 < x@。'],
+['检验左端','@x = 2@ 时圆过 @B@，舍去退化的交点。','只剩一解，左端不取。'],
+['检验右端','@x = {4√3/3}@ 时，@CH = 2@，圆与射线相切。','只有一解，右端也不取。'],
+['联立不等式 · 两解开区间','由 @{√3 x/2} < 2 < x@ 得 @x < {4√3/3}@ 且 @x > 2@。','两解范围　@2 < x < {4√3/3}@。']]]];
+let q=0,k=0,x,drag,move,html;
+const G='#75f4c8',Y='#ffca68',S='#61bfff',W='#edf4f2',D='#91aabe';
+function line(a,b,c,d,color=D,dash='',width=2){html+='<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+color+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'"/>'}
+function label(a,b,v,color=W,anchor='middle'){html+='<text x="'+a+'" y="'+b+'" fill="'+color+'" text-anchor="'+anchor+'">'+v+'</text>'}
+function dot(a,b,color=G,size=6,open=false){html+='<circle cx="'+a+'" cy="'+b+'" r="'+size+'" fill="'+(open?'#102032':color)+'" stroke="'+color+'" stroke-width="2"/>'}
+function path(d,color,fill='none',w=3){html+='<path d="'+d+'" fill="'+fill+'" stroke="'+color+'" stroke-width="'+w+'"/>'}
+function handle(a,b){dot(a,b,Y,12,true);dot(a,b,Y,5)}
+const exact=v=>v===r?'√3':v===t?'√2':v===u?'{4√3/3}':+v.toFixed(3);
+
+
+let useB=true;
+function selectTrack(b,restore=false){
+ if(!restore)window.atlas?.persist();useB=b;window.atlas?.sync(false);
+ for(const id of ['card','pill'])for(const key of ['A','B'])
+ $(id+key).setAttribute('aria-pressed',String((key==='B')===b));
+ draw();
+}
+function positionLine(){
+ const axis=$('axis'),second=q===1,last=q===2
+ const limit=+$('slider').max
+ axis.innerHTML=SSA.axis(second?45:60,second?t:last?x:2,last?2:x,limit,last,!second||!useB)
+ if(second)$('axisB').innerHTML=SSA.axis(120,t,x,limit,false,useB)
+}
+function track(id='axis'){
+ return '<div class="track" id="'+id+'"></div>'
+}
+function exclude(a,b,up=false){
+const d=up?-1:1,c='#fb7185';
+html+='<g class="excluded">';
+line(a+7,b+7*d,a+39,b+39*d,c,'',2.5);
+line(a+38,b+38*d,a+56,b+56*d,c,'',5);
+line(a+38,b+56*d,a+56,b+38*d,c,'',5);
+html+='</g>';
+}
+function draw(){
+html='';move=null;
+const second=q===1,last=q===2,obt=second&&(k===6?useB:k>=4),sine=!q&&k>=1&&k<=4,show=second?[2,3,5,6].includes(k):last?k>0:k>=2;
+const name=second?'b':'x';
+if(obt&&k===5){
+const notes=$('board').querySelectorAll('div');
+const lines=x===t?['@b = √2@，圆过 @B@。','@C@ 与 @B@ 重合时三角形退化，舍去该点。']:x<t?['@b < √2@，@B@ 在圆外。','沿射线前进，@AC@ 始终大于 @b@。']:items[1][3][5].slice(1);
+notes.forEach((el,i)=>el.innerHTML=math(lines[i]));
+}
+const model=SSA.solve(second?(obt?120:45):60,last?x:second?t:2,last?2:x)
+const n=model.roots.length
+window.zxFilter.attach(show&&!sine,draw)
+const phase=window.zxFilter.phase
+if($('axis'))positionLine();
+if(!(second&&k===6))$('mode').innerHTML=sine?math('函数图像 · @y = sin A@'):second?(obt?'B 项 · B = 120°':'A 项 · B = 45°'):last?'变边长 · BC = x':'定边长 · BC = 2';
+$('count').textContent=show?'有效交点　'+n+' 个':'';
+$('control').style.visibility=show?'visible':'hidden';
+$('live').innerHTML=math(!show?(sine?'空心点表示端点不取':second?'固定 @AB = √2@，沿射线寻找 @C@':'在射线 @BA@ 上寻找 @A@'):sine?'@y = {√3/x} ≈ '+(r/x).toFixed(3)+'@　'+(x===2?'右端点不取':'拖动金色水平线'): (model.endpoint?'舍去端点 B':model.tangent&&!obt?'相切于 H':obt?(x>t?'B 在圆内':'B 在圆外'):'拖动金色圆点')+'　'+(n?n+' 解':'无解'));
+$('value').innerHTML=math('@'+name+(typeof exact(x)==='number'&&exact(x)!==x?' ≈ ':' = ')+exact(x)+'@');$('slider').value=x;
+[...$('presets').children].forEach(b=>b.classList.toggle('active',+b.dataset.x===x));
+if(sine){
+const X=a=>76+a*168,Yf=y=>379-y*247;
+line(40,379,664,379);line(76,416,76,23);path('M66 36L76 22L86 36M650 370L665 379L650 388',D);
+label(656,414,'A');label(48,36,'y');label(55,410,'0');
+for(let [a,v] of [[Math.PI/3,'π/3'],[Math.PI/2,'π/2'],[2*Math.PI/3,'2π/3'],[Math.PI,'π']]){line(X(a),379,X(a),Yf(Math.sin(a)),D,'5 6');label(X(a),413,v)}
+for(let [y,v] of [[1,'1'],[r/2,'√3/2']]){line(76,Yf(y),X(2*Math.PI/3),Yf(y),D,'4 6');label(63,Yf(y)+(y===1?0:13),v,D,'end')}
+for(let [a,b,col] of [[0,120,G],[120,180,'#52677a']])path(Array.from({length:b-a+1},(_,j)=>{let z=(j+a)*Math.PI/180;return (j?'L':'M')+X(z)+' '+Yf(Math.sin(z))}).join(''),col,'none',4);
+label(567,240,'y = sin A',G);
+if(show){let h=Yf(r/x);line(76,h,630,h,Y,'',3);handle(610,h);move=(a,b)=>r/Math.max(.1,(379-b)/247);
+if(n){let z=Math.asin(Math.min(1,r/x));dot(X(z),h,Y);if(n===2)dot(X(Math.PI-z),h,Y)}}
+dot(76,379,G,6,true);dot(X(2*Math.PI/3),Yf(r/2),G,6,true);if(show&&x===2)exclude(X(2*Math.PI/3),Yf(r/2),true);
+}else{
+let near=null,len=model.L,rad=model.R,ang=model.t,
+scale=last?90:second?108:95,bx=second?310:232,by=last?395:second?340:400,
+cx=bx+len*Math.cos(ang)*scale,cy=by-len*Math.sin(ang)*scale,
+P=second?'A':'C',Q=second?'C':'A';
+if(show){
+dot(cx,cy,S,rad*scale,true);
+if(model.allRoots[0]<0)line(8,by,bx,by,phase?D:W,phase?'7 5':'')
+for(const v of model.allRoots){
+ const a=bx+v*scale
+ if(!phase||v<=0){
+  line(cx,cy,a,by,phase?D:Y,'6 5');dot(a,by,phase?D:Y)
+  if(phase===2&&v<0){line(a-7,by-7,a+7,by+7,'#ff9079','',4);line(a-7,by+7,a+7,by-7,'#ff9079','',4)}
+  continue
+ }
+ const i=model.roots.indexOf(v),col=G
+ path('M'+bx+' '+by+'L'+cx+' '+cy+'L'+a+' '+by+'Z','none',col+'19')
+ line(cx,cy,a,by,col,'',3);dot(a,by,col)
+ if(a-bx<20)near=[col,Q+(n===2?'₁':'')]
+ label(Math.max(bx+18,a+(n===2?i?13:-13:0)),by+34,Q+(n===2?i?'₂':'₁':''),col)
+}
+if(!last){handle(cx+rad*scale,cy);move=(a,b)=>Math.hypot(a-cx,b-cy)/scale}
+else move=(a,b)=>((a-bx)*Math.cos(ang)+(by-b)*Math.sin(ang))/scale;
+label(cx+rad*scale+26,cy+7,second?'b':last?'2':'x',Y)
+}
+line(bx,by,645,by,W);path('M631 '+(by-8)+'l14 8 -14 8',W);
+if(k){if(obt)line(cx-58,by,bx,by,D,'7 6');line(cx,cy,cx,by,D,'6 5');path('M'+(cx-13)+' '+by+'v-13h13',D,'none',2);label(obt?cx-30:cx,obt?by-13:by+65,'H',D)}
+line(bx,by,cx,cy,S,'',4);
+path('M'+(bx+37)+' '+by+' A37 37 0 0 0 '+(bx+37*Math.cos(ang))+' '+(by-37*Math.sin(ang)),S);
+if(obt)line(bx+38,by-16,bx+126,by-43,S,'4 5');label(bx+(obt?164:64),by-(obt?42:15),second?obt?'120°':'45°':'60°',S);
+label(obt?cx-22:(bx+cx)/2-19,(by+cy)/2-4,second?'c = √2':last?'a = x':'a = 2',S,'end');
+dot(bx,by,W,6,true);label(obt?bx-37:bx-21,obt?by-13:by+30,'B');label(cx-14,cy-18,P);if(last&&show)handle(cx,cy);else dot(cx,cy,S);
+if(near){
+html+='<g aria-label="端点附近放大示意"><rect x="6" y="6" width="148" height="105" rx="12" fill="#0c1623" stroke="#425b72"/>';
+label(80,33,'局部放大',D);line(36,58,140,58,W);dot(36,58,W,6,true);dot(112,58,near[0]);label(36,94,'B');label(112,94,near[1],near[0]);html+='</g>'}
+if(show&&phase===2&&model.endpoint)exclude(bx,by);if(!show)label(622,by+32,Q);
+}
+if(show&&!sine&&phase<2){
+ $('count').textContent=''
+ $('live').textContent=phase?'只看正向射线，起点不取':'观察整条直线与圆的交点'
+}
+$('fig').innerHTML=html;
+}
+function change(v){
+ const s=$('slider');
+ x=Math.min(+s.max,Math.max(+s.min,v));
+ draw();
+}
+function saveTri(){
+ if(x==null)return
+ window.zxInk.set('ssa3/tri/'+q,{k,x,useB,phase:window.zxFilter.phase,box:$('fig').viewBox.baseVal.width})
+ window.zxSave()
+}
+addEventListener('pagehide',()=>{saveTri();window.zxFlush()})
+window.zxStepInfo=()=>({idx:k,end:items[q][3].length-1,q})
+function go(i,j){
+ const sameQuestion=i===q
+ const state=j==null?window.zxInk.get('ssa3/tri/'+i):null
+ saveTri()
+ j=j??state?.k??0
+ drag=null
+const carry=i===1&&j===6&&q===1&&k===5?x:null;
+window.zxLeave?.();q=i;k=j;useB=state?.useB??true;
+window.zxFilter.reset()
+window.zxEnter?.();$('mode').innerHTML=q===1&&k===6?
+ '<button id="pillA" aria-pressed="false" onclick="selectTrack(false)">A 项 45° 锐角</button><button id="pillB" aria-pressed="true" onclick="selectTrack(true)">B 项 120° 钝角</button>':'';
+let [src,stem,opts,steps]=items[q],end=k===steps.length-1;
+document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===q));
+$('source').textContent='【'+src+'】';$('stem').innerHTML=math(stem);
+$('opts').className=q===1?'full':'';
+$('opts').innerHTML=opts.map((o,i)=>'<div class="'+(q===1?(i===0&&k>=3?'win':i===1&&end?'lose':''):end&&i===3?'win':'')+'">'+ 'ABCD'[i]+'. '+math(o)+'</div>').join('');
+
+$('board').className=end&&q===1?'dual':'';
+$('board').innerHTML='<h3>'+steps[k][0]+(q===2&&k>=2?'<small>金线 b = 2</small>':end?'<small>金线为对边 b</small>':'')+'</h3>'+
+(end&&q===1?
+ '<button id="cardA" aria-pressed="false" onclick="selectTrack(false)" style="color:#75f4c8">'+math('A 正确 · @B = {π/4}@，@1 < b < √2@ 有两解') +track()+'</button>'+
+ '<button id="cardB" aria-pressed="true" onclick="selectTrack(true)" style="color:#fb7185">'+math('B 错误 · 钝角 @b = √2@ 0 解，@b > √2@ 唯一解')+track('axisB')+'</button>':
+ steps[k].slice(1).map((s,i)=>((end||q===2&&k>=2)&&i===1?track():'')+'<div>'+math(s)+'</div>').join(''));
+$('board').scrollTop=0;if(!sameQuestion)$('triQuestion').scrollTop=0;
+$('step').textContent=(k+1)+' / '+steps.length;
+$('progress').innerHTML=steps.map((a,i)=>'<button title="'+a[0]+'" class="'+(i<=k?'done':'')+'" onclick="go('+q+','+i+')"></button>').join('');
+$('prev').disabled=k===0;$('next').textContent=end?(q===2?'完成 · 回首页':'下一题 →'):'下一步 →';
+let obt=q===1&&k>=4;
+let vals=q===2?[1.8,2,2.15,u,2.6]:q===1?end?[.85,1,1.2,t,1.8]:obt?[1.25,t,1.8]:[.85,1,1.2,t,1.6]:[1.5,r,1.85,2,2.3];
+$('slider').min=vals[0];$('slider').max=vals.at(-1);
+$('presets').innerHTML='<button onclick="change(q===2?2.15:q===1?(k===6?useB:k>=4)?1.8:1.2:1.85)">题设值</button>'+vals.map(v=>'<button data-x="'+v+'" onclick="change('+v+')">'+math('@'+exact(v)+'@')+'</button>').join('');
+
+change(state?.x??carry??[[2,2,1.85,r,2,1.85,2,r],[1.2,1.2,1.2,1.2,1.8,1.8,1.8],[2.15,2.15,2.15,2,u,2.15]][q][k]);
+if(q===1&&k===6)selectTrack(useB,true)
+window.atlas?.sync(false)
+if(state?.box){
+ const ratio=state.box/700
+ $('fig').setAttribute('viewBox',[350*(1-ratio),237.5*(1-ratio),state.box,475*ratio].join(' '))
+ window.zxZoom?.(1/ratio)
+}
+else if(!sameQuestion||j===0)window.zxZoom?.(1)
+if(state)document.querySelectorAll('.zxFilter button')[state.phase]?.click()
+for(let id of ['board']){let a=$(id);a.classList.remove('show');a.getBoundingClientRect();a.classList.add('show')}
+}
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>go(i));
+$('prev').onclick=()=>go(q,k-1);$('reset').onclick=()=>go(q,0);
+$('next').onclick=()=>k+1===items[q][3].length?go((q+1)%3):go(q,k+1);
+// Edge serializes range values to fewer significant digits than JS doubles.
+const probe=$('slider').cloneNode();
+probe.min=0;probe.max=3;
+const canonical=new Map([r,t,u].map(v=>{probe.value=v;return [probe.value,v]}));
+$('slider').oninput=e=>change(canonical.get(e.target.value)??e.target.valueAsNumber);
+
+$('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.onfullscreenchange=()=>$('screen').textContent=document.fullscreenElement?'退出全屏':'全屏';
+document.onkeydown=e=>{if(e.target===$('slider'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};
+const svg=$('fig');
+svg.onpointerdown=e=>{if(!move||$('viewLock')?.getAttribute('aria-pressed')==='true')return;drag=e.pointerId;svg.setPointerCapture(drag)};
+svg.onlostpointercapture=()=>drag=null;
+svg.onpointermove=e=>{if(move&&drag===e.pointerId){let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());change(move(p.x,p.y))}};
+go(0)
+</script><script src="triangle.js"></script></html>

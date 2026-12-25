@@ -325,7 +325,15 @@ iframe{width:100%;border:0;flex:1;min-height:0}
 @media(max-width:480px){body.lab-shell{padding-left:10px;padding-right:10px}.card-top{flex-wrap:wrap}.pwa-bar{justify-content:center}.pwa-actions{justify-content:center}.brand-title{font-size:21px}.card-foot{gap:4px}}
 
 
-#viewer.clean header{display:none}
+#viewer #back{min-width:44px;min-height:44px;flex:none}
+#viewer #loading:not(:empty){top:50px}
+#viewer header{min-height:50px}
+
+#viewer.docked header{position:absolute;top:2px;left:1px;z-index:3;min-height:44px;padding:0;pointer-events:none}
+#viewer.docked #lessonTitle{display:none}
+#viewer.docked #back{width:44px;height:44px;padding:0;pointer-events:auto;font-size:0}
+#viewer.docked #back::after{content:"首页";font-size:14px}
+#viewer #warning:not(:empty){background:var(--zx-card,#34240b);padding:8px;border-radius:8px}
 </style><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
 html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
 html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
@@ -522,24 +530,29 @@ async function download(list){
 }
 function failLesson(){
  clearTimeout(loadTimer)
- say('加载失败，请检查网络后校验课件。','校验并修复',()=>{
+ say('加载失败，请检查网络后校验课件。','校验并修复',async()=>{
   const c=current
-  closeLesson()
-  download([c])
+  if(await closeLesson()!==false)download([c])
  },$('loading'))
 }
 async function closeLesson(){
- const book=frame?.contentWindow?.zxBook
+ // A browser error page has no accessible lesson document.
+ const child=frame?.contentDocument?frame.contentWindow:null
+ child?.atlas?.finish()
+ const book=child?.zxBook
  if(book&&!(await book.leave()))return false
  clearTimeout(loadTimer)
- frame?.contentWindow?.zxFlush?.()
+ if(child?.zxFlush?.()===false){
+  $('warning').textContent='笔迹未保存，请先导出后再退出'
+  if(!confirm('笔迹未保存，仍要退出本课吗？'))return false
+ }
+ $('viewer').classList.remove('docked')
  frame?.remove();frame=null;current=null
  $('viewer').hidden=true;$('home').hidden=false
 }
 async function openLesson(c){
  if(frame&&await closeLesson()===false)return
  current=c
- $('viewer').classList.remove('clean')
  $('home').hidden=true;$('viewer').hidden=false
  $('warning').textContent=''
  $('lessonTitle').textContent=c.title
@@ -552,9 +565,9 @@ async function openLesson(c){
 }
 addEventListener('message',e=>{
  if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.id!==current.id)return
- if(e.data.type==='projection')$('viewer').classList.toggle('clean',!!e.data.on)
- else if(e.data.type==='ready'){
+ if(e.data.type==='ready'){
   clearTimeout(loadTimer);$('loading').textContent='';frame.focus()
+  if(e.data.dock)$('viewer').classList.add('docked')
  }else if(e.data.type==='error')failLesson()
  else if(e.data.type==='storage')$('warning').textContent='笔迹存储不可用，请导出讲义'
 })
