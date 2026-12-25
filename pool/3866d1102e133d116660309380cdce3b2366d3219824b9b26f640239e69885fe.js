@@ -767,7 +767,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     controls.state.damping = lessonChanged ? 1 : 0;
     controls.update();
     updateEdgesAndLabels(0);
-    renderer.render(scene, camera);
+    window.zxMedia.three(renderer,scene,camera);
   }
 
   function highlightFace3D(faceIndex) {
@@ -1177,7 +1177,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     controls.state.damping = dampDt > 0 ? (1 - Math.exp(-9.05 * dampDt)) : 0;
     controls.update();
     updateEdgesAndLabels(dampDt);
-    renderer.render(scene, camera);
+    window.zxMedia.three(renderer,scene,camera);
   }
 
   function start() {
@@ -1216,7 +1216,7 @@ export function createStageRenderer({ canvas, stageEl, labelEl, pickEl, core }) 
     start,
     stop,
     stepSimulation,
-    capture(){camera.updateMatrixWorld();updateEdgesAndLabels(0);renderer.render(scene,camera)},
+    capture(){camera.updateMatrixWorld();updateEdgesAndLabels(0);window.zxMedia.three(renderer,scene,camera)},
     resize,
     renderFrame,
     highlightFace3D,

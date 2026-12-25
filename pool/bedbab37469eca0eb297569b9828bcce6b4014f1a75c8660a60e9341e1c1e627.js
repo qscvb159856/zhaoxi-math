@@ -41,7 +41,7 @@ function draw(){
  if(!W||!H)return
  const ratio=min(3,max(2,devicePixelRatio))
  plot.width=W*ratio;plot.height=H*ratio
- const g=plot.getContext('2d')
+ const g=window.zxMedia.plot(plot);g.beginFrame()
  scale=min(W/600,(H-50)/440)*zoomLab
  g.scale(ratio,ratio);g.translate(W*(.5+panX),H*(.5+panY)+22);g.scale(scale,scale);g.translate(-300,-220)
  syncCamera();magnify.disabled=viewLocked()

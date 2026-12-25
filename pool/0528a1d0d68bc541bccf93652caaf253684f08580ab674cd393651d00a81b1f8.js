@@ -208,7 +208,7 @@ export function createQuizController(quizBox, core) {
         prevVis = Geo.computeVisibility(geo, camera, solid.userData.normals, solid.userData.centers, null, prevVis);
         edges.update(geo.edges, geo.vertices, prevVis, 0.02);
       }
-      renderer.render(scene, camera);
+      window.zxMedia.three(renderer,scene,camera);
     }
 
     return { renderer, scene, tick, getAngle: () => angle };

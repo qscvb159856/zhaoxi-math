@@ -10,7 +10,7 @@ window.zxPath=class{
 // One history per question and mode. Each stroke owns clipped regions.
 window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyView,paint}){
  const data=window.zxInk,$=s=>document.querySelector(s),prefix='atlas2/',views='views2/'
- let active,busy=false,seq=Date.now(),undoClear,live,timer
+ let active,busy=false,seq=Date.now(),undoClear,live,timer,exporting=false
  const key=()=>active?active.base+'|'+active.branch:''
  const list=(id=active?.base)=>data.get(id)||[]
  const visible=(v,a=active)=>v.part==='left'||v.branch===a.branch
@@ -115,6 +115,10 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
   data.set(active.base,v);window.zxRestore();save()
  }
  function bind(){
+  if(!$('#prints')){
+   const target=document.createElement('div')
+   target.id='prints';document.body.append(target)
+  }
   $('#wipe').textContent='清当前图';$('#wipe').onclick=()=>clear(false)
   for(const [title,fn] of [['清整题',()=>clear(true)],['找回旧墨',legacy]]){
    const b=document.createElement('button');b.textContent=title;b.onclick=fn;$('#zxTray').append(b)
@@ -126,41 +130,54 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  if(document.readyState==='complete')setTimeout(bind,0)
  else addEventListener('load',()=>setTimeout(bind,0))
  for(const ev of ['click','keydown','input'])document.addEventListener(ev,e=>{
-  if(e.target.closest?.('.atlasPDF'))return
+  if(e.target.closest?.('.atlasPDF,#exportBtn,.zxTheme'))return
   persist()
   if(ev!=='input'&&hasVisible()&&!e.target.closest?.('#pens,#overlay,#paper,#slate,#gl,#plot,.zxDemo canvas'))snapshot()
   setTimeout(()=>{sync();schedule()},0)
  },true)
  function hasVisible(){return !!active&&has(active)}
- document.addEventListener('pointerup',schedule,true)
+ document.addEventListener('pointerup',e=>{if(!e.target.closest?.('.atlasPDF,#pens,#exportBtn'))schedule()},true)
  addEventListener('pagehide',()=>{finishInk();persist();window.zxFlush()})
  document.addEventListener('visibilitychange',()=>{if(document.hidden){finishInk();persist();window.zxFlush()}})
+ zxTheme.listen(()=>{repaint()})
  const cache=new Map()
  const db=new Promise(resolve=>{
-  const req=indexedDB.open(window.zxPrefix+'frames',1)
+  let req
+  try{req=indexedDB.open(window.zxPrefix+'frames',1)}catch{return resolve(null)}
   req.onupgradeneeded=()=>req.result.createObjectStore('shots')
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null)
  })
  async function snapshot(force=false){
+  if(exporting&&!force)return
   if(!live||!active||!force&&!has(active))return
-  const id=key(),frame=live.capture()
+  const id=key()
+  let frame
+  zxMedia.recording=true
+  try{frame=live.capture()}finally{zxMedia.recording=false}
   if(!frame?.ops)return
   const canvas=window.zxExperiment?.image()
   if(canvas){
    const r=canvas.getBoundingClientRect(),s=Math.min(r.width/640,r.height/460)
    const panel=canvas.parentElement.getBoundingClientRect()
    frame.ops.push([false,'box',[panel.x,panel.y,panel.width,panel.height,'#0c1928',0]])
-   frame.ops.push([false,'image',[canvas.toDataURL(),r.x+(r.width-640*s)/2,r.y+(r.height-460*s)/2,640*s,460*s]])
+   frame.ops.push([false,'image',[canvas.zxImages(),r.x+(r.width-640*s)/2,r.y+(r.height-460*s)/2,640*s,460*s]])
   }
   const title=active.tri?'第 '+active.number+' 题':($('#ltitle,#sheet h2')?.innerText||'').trim().slice(0,25)
-  const item={...active,...bounds(),frame,title}
+  frame.panels=frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
+  frame.ops=frame.ops.filter(o=>o[1]!=="handwriting")
+  const item={theme:zxTheme.id,...active,...bounds(),frame,title}
   cache.set(id,item)
   data.set('latest/'+active.base,active.branch);window.zxSave()
   if(has(active)){
    const store=await db
    if(store){
     const tx=store.transaction('shots','readwrite')
-    tx.objectStore('shots').put(item,id)
+    const shots=tx.objectStore('shots')
+    const prior=shots.get(id)
+    prior.onsuccess=()=>{
+     if(prior.result&&!prior.result.theme)shots.put(prior.result,'legacy-original/'+id)
+     shots.put(item,id)
+    }
     tx.onabort=()=>parent.postMessage({type:'storage',id:location.pathname.split('/lesson/')[1].split('/')[0]},location.origin)
     tx.oncomplete=()=>{if(cache.size>12&&cache.get(id)===item)cache.delete(id)}
    }
@@ -184,7 +201,7 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
    if(!branches.size&&items.some(i=>!i.erase))branches.add(k===active.base?active.branch:data.get('latest/'+k)||items.find(i=>!i.erase).branch)
    for(const branch of branches){
     const v=data.get(views+k+'|'+branch)
-    if(v)result.push(v)
+    result.push(v||{base:k,branch,number:k.split("/")[1]})
    }
   }
   return result.sort((a,b)=>a.number-b.number)
@@ -192,41 +209,78 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
  async function sheet(a,include=true){
   const shot=await get(a.base+'|'+a.branch)
   if(!shot)throw Error('请重新打开第'+a.number+'页 '+a.branch)
-  const frame=shot.frame
-  const base=await live.composite({...frame,ops:frame.ops.filter(o=>o[1]!=='handwriting')},include)
+  async function compose(item){
+   const frame=zxMedia.frame(item.frame,item.theme||'dark')
+   // A restored branch can reference fonts absent from the currently mounted page.
+   const fonts=new Map()
+   for(const [,op,args] of frame.ops){
+    if(op!=='text')continue
+    const [text,font]=args
+    if(/KaTeX_/i.test(font))fonts.set(font,(fonts.get(font)||'')+text)
+   }
+   await Promise.all([...fonts].map(([font,text])=>document.fonts.load(font,text)))
+   const ink=document.createElement('canvas')
+   ink.width=Math.round(frame.W*2);ink.height=Math.round(frame.H*2)
+   for(const v of list(a.base))if(v.p&&visible(v,a))paint(v,ink.getContext('2d'))
+   const panels=frame.panels||item.frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
+   frame.ops.push([false,'handwriting',[ink.toDataURL(),frame.left,frame.top,frame.W,frame.H,false,panels]])
+   return live.composite(frame,include)
+  }
+  const base=await compose(shot)
   const c=document.createElement('canvas'),g=c.getContext('2d'),w=c.width=base.w,h=base.h
-  c.height=h+64;g.fillStyle='#080f19';g.fillRect(0,0,w,h+64)
+  c.height=h+64;g.fillStyle=zxTheme.light?'#fff':'#080f19';g.fillRect(0,0,w,h+64)
   const image=async b=>{const img=new Image();img.src=URL.createObjectURL(b);await img.decode();URL.revokeObjectURL(img.src);return img}
   g.drawImage(await image(base.blob),0,64)
   const latest=data.get('latest/'+a.base)
   if(latest&&latest!==a.branch&&a.mode!=='black'){
    const left=await get(a.base+'|'+latest)
    if(left){
-    const pic=await live.composite({...left.frame,ops:left.frame.ops.filter(o=>o[1]!=='handwriting')},include)
+    const pic=await compose(left)
     g.drawImage(await image(pic.blob),0,0,pic.w*left.split,pic.h*left.cut,0,64,w*shot.split,h*shot.cut)
    }
   }
-  const ink=document.createElement('canvas');ink.width=w;ink.height=h
-  for(const v of list(a.base))if(v.p&&visible(v,a)&&overlay.style.opacity!=='0')paint(v,ink.getContext('2d'))
-  g.drawImage(ink,0,64);g.fillStyle='#ffca68';g.font='bold 32px sans-serif'
+  g.fillStyle=zxTheme.p.gold;g.font='bold 32px sans-serif'
   g.fillText('第 '+a.number+' 页   ·   '+a.branch+'   '+({guide:'讲解',note:'批注',black:'自由黑板'}[a.mode]||'')+'   '+(shot.title||''),28,44,w-56)
   return {w,h:c.height,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.94))}
  }
  async function openPDF(){
-  finishInk();sync();persist();await document.fonts.ready
+  if(exporting)return
+  finishInk();sync();persist();clearTimeout(timer);exporting=true
   try{
+   main.getBoundingClientRect()
+   await document.fonts.ready
    await Promise.all([...main.querySelectorAll('img')].filter(img=>img.clientWidth).map(img=>img.decode()))
    if(!await snapshot(true))throw Error('未取得当前图')
-  }catch(e){console.error(e);alert('图片未就绪，请重试');return}
+  }catch(e){exporting=false;console.error(e);alert('图片未就绪，请重试');return}
   const dlg=document.createElement('dialog');dlg.className='atlasPDF'
-  dlg.innerHTML='<h3>导出深色 PDF</h3><select>'+['当前图','本题全部已批注图','本课全部标注页'].map((s,i)=>{
+  dlg.innerHTML='<h3>导出'+zxTheme.p.name+' PDF</h3><select>'+['当前图','本题全部已批注图','本课全部标注页'].map((s,i)=>{
    const v=['one','question','course'][i],n=pages(v).length
    return '<option value="'+v+'" '+(!n?'disabled':'')+'>'+s+' · '+n+' 页</option>'
   }).join('')+'</select><p></p><button>取消</button> <button>生成 PDF</button> <a hidden>下载</a>'
   document.body.append(dlg);dlg.showModal()
-  dlg.onclose=()=>{if(link.href)URL.revokeObjectURL(link.href);dlg.remove()}
+  dlg.onclose=()=>{exporting=false;if(link.href)URL.revokeObjectURL(link.href);dlg.remove()}
   const [cancel,ok]=dlg.querySelectorAll('button'),link=dlg.querySelector('a'),status=dlg.querySelector('p')
   cancel.onclick=()=>dlg.close()
+  const theme=zxTheme.id,scope=dlg.querySelector('select')
+  function checkTheme(){
+   if(theme!==zxTheme.id)throw Error('主题已更改，请重新打开导出窗口')
+  }
+  async function validate(){
+   checkTheme()
+   const all=pages(scope.value)
+   for(const a of all){
+    const latest=data.get('latest/'+a.base)
+    for(const branch of new Set([a.branch,latest||a.branch])){
+     const shot=await get(a.base+'|'+branch)
+     if(!shot)throw Error('缺少快照，请重开第'+a.number+'页 '+branch)
+     if(!shot.theme&&zxTheme.light&&shot.frame.ops.some(([,k,v])=>k==='image'&&typeof v[0]==='string'&&v[0].startsWith('data:image/png')&&!v[5]))
+      throw Error('第'+a.number+'页 '+branch+' 有旧版位图，原件保留。请用深海夜蓝导出或重新打开该图后再导出。')
+    }
+   }
+   return all
+  }
+  scope.onchange=()=>{status.textContent='';validate().catch(e=>status.textContent=e.message)}
+  scope.onchange()
   const steps=document.createElement('input');steps.type='checkbox';steps.checked=true
   if(!active.tri){
    const label=document.createElement('label');label.style.display='block';label.style.marginTop='12px'
@@ -239,20 +293,21 @@ window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyV
     print.disabled=true
     try{
      const target=$('#prints')
+     for(const img of target.querySelectorAll('img'))URL.revokeObjectURL(img.src)
      target.replaceChildren()
-     for(const a of pages(dlg.querySelector('select').value)){
+     for(const a of await validate()){
       const pic=new Image();pic.src=URL.createObjectURL((await sheet(a,steps.checked)).blob);target.append(pic);await pic.decode()
      }
-     dlg.close();window.print()
+     checkTheme();dlg.close();window.print()
     }catch(e){status.textContent=e.message}finally{print.disabled=false}
    }
   }
   ok.onclick=async()=>{
    ok.disabled=true
    try{
-    const imgs=[],all=pages(dlg.querySelector('select').value)
+    const imgs=[],all=await validate()
     for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked))}
-    link.href=URL.createObjectURL(live.makePDF(imgs));link.download=document.title+'-课堂板书.pdf';link.hidden=false;link.click()
+    checkTheme();link.href=URL.createObjectURL(live.makePDF(imgs));link.download=document.title+'-课堂板书.pdf';link.hidden=false;link.click()
     status.textContent='已生成 '+imgs.length+' 页'
    }catch(e){status.textContent=e.message;console.error(e)}finally{ok.disabled=false}
   }

@@ -27,6 +27,7 @@ window.zxExperiment=(()=>{
  }
  function draw(){
   const t=v.t,k=Math.floor(t),u=max(0,min(1,t-3)),n=frame.number
+  g.beginFrame();g.resetTransform();g.scale(2,2)
   g.fillStyle='#0c1928';g.fillRect(0,0,640,460);g.font='bold 21px system-ui'
   range.value=t
   let msg='',sub='',tone=gold
@@ -153,7 +154,7 @@ window.zxExperiment=(()=>{
   root=document.createElement('div');root.className='zxDemo'
   root.innerHTML='<button>分步实验</button><canvas width="1280" height="920"></canvas><div><input aria-label="实验进度" type="range" min="0" step=".001"><button>上步</button><button>播放</button><button>下步</button><button>重播</button></div>'
   document.getElementById('stage').append(root)
-  cv=root.querySelector('canvas');g=cv.getContext('2d');g.scale(2,2)
+  cv=root.querySelector('canvas');g=zxMedia.plot(cv)
   const [toggle,prev,start,next,replay]=root.querySelectorAll('button');play=start
   range=root.querySelector('input');range.max=steps
   function show(){root.classList.toggle('open',v.open);toggle.textContent=v.open?'原图':'分步实验';draw()}

@@ -1,15 +1,15 @@
 #sheet .answerBox{display:flex;align-items:center;gap:.45em;flex-wrap:wrap;margin-top:.55em;font-size:.85em}
-.answerBox input{flex:1;min-width:6em;background:#081523;color:#edf5ff;border:1px solid #49677e;border-radius:8px;padding:.6em;font:inherit}
+.answerBox input{flex:1;min-width:6em;background:var(--zx-card,#081523);color:var(--zx-text,#edf5ff);border:1px solid var(--zx-edge,#49677e);border-radius:8px;padding:.6em;font:inherit}
 .answerBox output{width:100%}
 .answerBox button,details summary{color:var(--mint);cursor:pointer}
-details{border:1px solid #36536c;padding:.35em .65em;border-radius:10px;margin-top:.45em;background:#0b1826;font-size:.92em}
+details{border:1px solid var(--zx-edge,#36536c);padding:.35em .65em;border-radius:10px;margin-top:.45em;background:var(--zx-card,#0b1826);font-size:.92em}
 .proof label{display:block}.proof input{width:auto}
 #sheet .katex,#board .katex{white-space:nowrap}
 #sheet .katex{font-size:1.06em}
 #board .line{padding:.42em .45em;line-height:1.75;gap:.45em}
 #board .line b{flex:none;white-space:nowrap}
 #board .line div,.katex{overflow-wrap:normal}
-#board .prompt{font-size:.9em;text-align:center;color:#8ca8be;margin-top:1em}
+#board .prompt{font-size:.9em;text-align:center;color:var(--zx-sub,#8ca8be);margin-top:1em}
 #tools:empty{display:none}
 #tools label{display:flex;align-items:center;gap:.5em;color:var(--gold)}
 #tools input{width:clamp(100px,15vw,230px);touch-action:none}
@@ -23,7 +23,7 @@ details{border:1px solid #36536c;padding:.35em .65em;border-radius:10px;margin-t
 #main .answerBox input{font-size:16px}
 @media(min-width:960px) and (max-width:1120px){body header nav strong{display:block;font-size:17px}}
 .map{display:block;width:100%;max-height:58vh;font:17px "Microsoft YaHei",sans-serif;text-anchor:middle}
-.map [role=button]{cursor:pointer}.map [role=button]:is(:hover,:focus) path{fill:#255762;stroke:#ffca68}
+.map [role=button]{cursor:pointer}.map [role=button]:is(:hover,:focus) path{fill:var(--zx-main,#255762);stroke:var(--zx-gold,#ffca68)}
 .review{display:grid;gap:.6em;margin:2vh 1vw}
 .review button{text-align:left;color:var(--mint)}
 #main .bar{flex-wrap:nowrap}#main .bar #note{white-space:nowrap}

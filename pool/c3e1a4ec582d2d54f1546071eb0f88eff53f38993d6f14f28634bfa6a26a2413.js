@@ -103,9 +103,9 @@ function trace(s,from,end,c=ctxInk){
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
  if(s.clip){const [x,y,w,h]=s.clip;c.beginPath();c.rect(x*s.w,y*s.h,w*s.w,h*s.h);c.clip()}
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
- c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
+ c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=zxTheme.ink(s)
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
- if(s.marker)c.globalAlpha=.39
+ if(s.marker&&!zxTheme.light)c.globalAlpha=.39
  if(!from&&(!s.marker||n===1)){c.beginPath();c.arc(...p[0],c.lineWidth/2,0,Math.PI*2);c.fill()}
  c.beginPath();c.moveTo(...(from>1?mid(from-1):p[0]))
  for(let i=Math.max(1,from);i<n;i++)c.quadraticCurveTo(...p[i-1],...mid(i))
@@ -136,7 +136,7 @@ for(const el of [paper,overlay,slate]){
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
   atlas.sync()
-  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
+  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,slot:color,c:fluorescent?"#ffbf38":tone[color]}
   sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
@@ -154,7 +154,13 @@ for(const el of [paper,overlay,slate]){
 tone.forEach((t,i)=>{
  const b=document.createElement('button')
  b.style.setProperty('--tone',t);b.title=['琥珀金','薄荷青','珊瑚红','柔雪白'][i]
- b.setAttribute('aria-label',b.title)
+ const original=b.title
+ const update=()=>{
+  b.style.setProperty('--tone',zxTheme.p.pen[i])
+  b.title=zxTheme.light?['焦糖橙','孔雀绿','胭脂红','深墨蓝'][i]:original
+  b.setAttribute('aria-label',b.title)
+ }
+ update();zxTheme.listen(update)
  b.onclick=()=>{color=i;toggleInk(true)}
  colors.append(b)
 })

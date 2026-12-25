@@ -69,9 +69,9 @@ function trace(s,from,end,c=ctxInk){
  c.save();c.scale(c.canvas.width/s.w,c.canvas.height/s.h)
  if(s.clip){const [x,y,w,h]=s.clip;c.beginPath();c.rect(x*s.w,y*s.h,w*s.w,h*s.h);c.clip()}
  c.globalCompositeOperation=s.erase?'destination-out':'source-over'
- c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=s.c
+ c.lineCap=c.lineJoin='round';c.lineWidth=s.erase?s.diameter:s.marker?24:3;c.fillStyle=c.strokeStyle=zxTheme.ink(s)
  const mid=i=>[(p[i][0]+p[i-1][0])/2,(p[i][1]+p[i-1][1])/2]
- if(s.marker)c.globalAlpha=.39
+ if(s.marker&&!zxTheme.light)c.globalAlpha=.39
  if(!from&&(!s.marker||n===1)){c.beginPath();c.arc(...p[0],c.lineWidth/2,0,Math.PI*2);c.fill()}
  c.beginPath();c.moveTo(...(from>1?mid(from-1):p[0]))
  for(let i=Math.max(1,from);i<n;i++)c.quadraticCurveTo(...p[i-1],...mid(i))
@@ -102,7 +102,7 @@ for(const el of [overlay]){
   if(main.classList.contains("zxTap")||!e.isPrimary||e.button!==0||stroke)return
   if(overlay.style.opacity==="0")showInk(true);e.preventDefault();el.setPointerCapture(e.pointerId)
   atlas.sync()
-  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,c:fluorescent?"#ffbf38":tone[color]}
+  stroke={el,diameter,id:e.pointerId,w:overlay.clientWidth,h:overlay.clientHeight,p:[],erase:erasing,marker:fluorescent,slot:color,c:fluorescent?"#ffbf38":tone[color]}
   sample(e);buttonsInk()
  }
  el.onpointermove=e=>{
@@ -120,7 +120,13 @@ for(const el of [overlay]){
 tone.forEach((t,i)=>{
  const b=document.createElement('button')
  b.style.setProperty('--tone',t);b.title=['琥珀金','薄荷青','珊瑚红','柔雪白'][i]
- b.setAttribute('aria-label',b.title)
+ const original=b.title
+ const update=()=>{
+  b.style.setProperty('--tone',zxTheme.p.pen[i])
+  b.title=zxTheme.light?['焦糖橙','孔雀绿','胭脂红','深墨蓝'][i]:original
+  b.setAttribute('aria-label',b.title)
+ }
+ update();zxTheme.listen(update)
  b.onclick=()=>{color=i;toggleInk(true)}
  colors.append(b)
 })
@@ -179,7 +185,7 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
  const w=canvas.width=Math.round(max(W,H)*ratio),h=canvas.height=Math.round(H*ratio)
  try{
  const c=canvas.getContext('2d',{alpha:false})
- c.fillStyle='#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
+ c.fillStyle=zxTheme.light?'#fff':'#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
  function clipBox(x,y,w,h){c.beginPath();c.rect(x,y,w,h);c.clip()}
  const actions={
   clipBox,
@@ -192,8 +198,8 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
    c.save();clipBox(x,y,w,h);c.translate(x+w/2,y+h/2)
    const grd=c.createRadialGradient(0,-h*.08,0,0,0,max(w,h)*.6)
    grd.addColorStop(0,'#173551');grd.addColorStop(1,'#070d16')
-   c.fillStyle=dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
-   c.fillStyle=dots?'#34485a':'#8dbcea1c'
+   c.fillStyle=zxTheme.light?'#fff':dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
+   c.fillStyle=zxTheme.light?zxTheme.p.grid:dots?'#34485a':'#8dbcea1c'
    const d=dots?24:28
    for(let i=d/2-Math.ceil(w/(2*d))*d;i<w/2;i+=d){
     if(dots){for(let j=-h/2;j<h/2;j+=d)c.fillRect(i,j,2,2)}
@@ -206,7 +212,7 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
    c.save();c.font=font;c.fillStyle=color;c.textBaseline='alphabetic'
    const m=c.measureText(str)
    const baseline=y+((m.fontBoundingBoxAscent||parseFloat(font.split(' ')[2])*.8)-(m.fontBoundingBoxDescent||0))/2
-   if(halo){c.strokeStyle='#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
+   if(halo){c.strokeStyle=zxTheme.light?'#fff':'#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
    c.fillText(str,x,baseline,width);c.restore()
   },
   svg(bounds,m,path,fill,stroke,width,str,x,y,font){
@@ -223,7 +229,7 @@ undoInk.onclick=()=>{finishInk();layers.get(inkKey())?.pop();window.zxSave();rep
    if(invert){
     const f=min(w/img.width,h/img.height)
     x+=(w-img.width*f)/2;y+=(h-img.height*f)/2;w=img.width*f;h=img.height*f
-    c.filter='invert(1)';c.globalCompositeOperation='screen'
+    if(!zxTheme.light){c.filter='invert(1)';c.globalCompositeOperation='screen'}
    }
    c.save()
    c.beginPath();c.rect(x,y,w,h)
@@ -338,7 +344,7 @@ function makePDF(images){
    box(el,'#101b29',16,'#293d52')
    if(!freeMode||el.id!=='stage')panel(el)
   }
-  op('handwriting',overlay.toDataURL(),base.x,base.y,W,H,false,panels)
+  op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
   return {ops,W,H,left:base.x,top:base.y}
  }
  atlas.pdf({capture,composite,makePDF});const btn=$('exportBtn'),link=document.createElement('a')

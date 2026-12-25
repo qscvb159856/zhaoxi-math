@@ -15,7 +15,7 @@ function storeFrame(){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement
-   if(!node.data.trim()||el.closest('svg,[hidden],#lens,.answerBox,.feedback,.katex-mathml'))continue
+   if(!node.data.trim()||el.closest('svg,[hidden],#lens,.katex-mathml'))continue
    const s=getComputedStyle(el)
    if(s.visibility==='hidden')continue
    range.selectNodeContents(node)
@@ -41,7 +41,7 @@ function storeFrame(){
    if(el.localName==='path')path=new window.zxPath(el.getAttribute('d'))
    if(el.localName==='circle'){path=new window.zxPath();path.arc(val('cx'),val('cy'),val('r'),0,T)}
    if(el.localName==='line'){path=new window.zxPath();path.moveTo(val('x1'),val('y1'));path.lineTo(val('x2'),val('y2'))}
-   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily)
+   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily,el.closest('.katex')?'math':null)
   }
  }
  function panel(el){
@@ -66,15 +66,15 @@ function storeFrame(){
  if(hasLab&&!freeMode&&plot.clientWidth){
   const r=rect(plot)
   op('save');op('clipBox',r.x,r.y,r.width,r.height)
-  op('image',plot.toDataURL(),r.x,r.y,r.width,r.height)
+  op('image',zxMedia.image(plot),r.x,r.y,r.width,r.height)
   glyphs(stage);op('restore')
   for(const el of [cue,read]){box(el,'#101d2c');glyphs(el)}
  }
  optional=true
- if((k||page===2||page===27)&&!freeMode&&!annotating)panel(board)
+ if(k&&!freeMode&&!annotating)panel(board)
  if(hasLab&&!freeMode){for(const b of rulers.children)box(b,'#132736',8);glyphs(rulers)}
  optional=false
- if(hasMarks(inkKey()))op('handwriting',overlay.toDataURL(),base.x,base.y,W,H,false,panels)
+ if(zxMedia.recording||hasMarks(inkKey()))op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
  frames.set(inkKey(),{ops,W,H,left:base.x,top:base.y,key:inkKey(),id:page})
 }
 async function composite(frame,include){
@@ -83,7 +83,7 @@ async function composite(frame,include){
  const w=canvas.width=Math.round(max(W,H)*ratio),h=canvas.height=Math.round(H*ratio)
  try{
  const c=canvas.getContext('2d',{alpha:false})
- c.fillStyle='#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
+ c.fillStyle=zxTheme.light?'#fff':'#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
  function clipBox(x,y,w,h){c.beginPath();c.rect(x,y,w,h);c.clip()}
  const actions={
   clipBox,
@@ -96,8 +96,8 @@ async function composite(frame,include){
    c.save();clipBox(x,y,w,h);c.translate(x+w/2,y+h/2)
    const grd=c.createRadialGradient(0,-h*.08,0,0,0,max(w,h)*.6)
    grd.addColorStop(0,'#173551');grd.addColorStop(1,'#070d16')
-   c.fillStyle=dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
-   c.fillStyle=dots?'#34485a':'#8dbcea1c'
+   c.fillStyle=zxTheme.light?'#fff':dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
+   c.fillStyle=zxTheme.light?zxTheme.p.grid:dots?'#34485a':'#8dbcea1c'
    const d=dots?24:28
    for(let i=d/2-Math.ceil(w/(2*d))*d;i<w/2;i+=d){
     if(dots){for(let j=-h/2;j<h/2;j+=d)c.fillRect(i,j,2,2)}
@@ -110,7 +110,7 @@ async function composite(frame,include){
    c.save();c.font=font;c.fillStyle=color;c.textBaseline='alphabetic'
    const m=c.measureText(str)
    const baseline=y+((m.fontBoundingBoxAscent||parseFloat(font.split(' ')[2])*.8)-(m.fontBoundingBoxDescent||0))/2
-   if(halo){c.strokeStyle='#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
+   if(halo){c.strokeStyle=zxTheme.light?'#fff':'#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
    c.fillText(str,x,baseline,width);c.restore()
   },
   svg(bounds,m,path,fill,stroke,width,str,x,y,font){
@@ -127,7 +127,7 @@ async function composite(frame,include){
    if(invert){
     const f=min(w/img.width,h/img.height)
     x+=(w-img.width*f)/2;y+=(h-img.height*f)/2;w=img.width*f;h=img.height*f
-    c.filter='invert(1)';c.globalCompositeOperation='screen'
+    if(!zxTheme.light){c.filter='invert(1)';c.globalCompositeOperation='screen'}
    }
    c.save()
    c.beginPath();c.rect(x,y,w,h)
@@ -180,5 +180,41 @@ function clearPrint(){
  prints.replaceChildren()
 }
 window.addEventListener('afterprint',clearPrint)
-
+async function exportLesson(backup=false){
+ if(printAction.disabled)return
+ const include=withSteps.checked,single=pdfBox.querySelector('[value=single]').checked
+ const ids=single?[page]:usedPages()
+ if(!ids.length)return
+ printAction.disabled=fallback.disabled=true
+ pdfLink.hidden=true
+ try{
+ await document.fonts.ready
+ await Promise.all([...sheet.querySelectorAll('img')].map(img=>img.decode()))
+ storeFrame()
+ const images=[]
+ for(const id of ids){
+  const keys=[id,'note'+id,'black'+id]
+  const candidates=keys.filter(hasMarks)
+  const active=freePages.has(id)?keys[2]:markedPages.has(id)?keys[1]:id
+  const key=single?inkKey():candidates.includes(active)||!candidates.length?active:candidates.at(-1)
+  const frame=frames.get(key)
+  if(!frame)throw Error('请返回第 '+(order.indexOf(id)+1)+' 页后重试')
+  pdfStatus.textContent='正在合成 '+(images.length+1)+' / '+ids.length
+  await new Promise(r=>setTimeout(r,12))
+  images.push(await composite(frame,include))
+ }
+ if(backup){
+  clearPrint()
+  for(const {blob} of images){const img=new Image();img.src=URL.createObjectURL(blob);prints.append(img);await img.decode()}
+  pdfBox.close();window.print()
+ }else{
+  if(pdfLink.href)URL.revokeObjectURL(pdfLink.href)
+  const link=document.createElement('a')
+  link.href=pdfLink.href=URL.createObjectURL(makePDF(images))
+  link.download='正弦定理-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
+  pdfStatus.textContent='已生成 '+images.length+' 页。若未自动下载，请点下方链接。';pdfLink.hidden=false
+ }
+ }catch(err){console.error(err);pdfStatus.textContent='导出未完成，'+(err.message||'请尝试仅导出当前页')}
+ finally{printAction.disabled=fallback.disabled=false}
+}
 window.atlas.pdf({capture(){storeFrame();return frames.get(inkKey())},composite,makePDF})

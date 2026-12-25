@@ -1,4 +1,4 @@
-const {sin,cos,sqrt,PI,hypot,atan2,min,max,abs}=Math,T=2*PI,r2=sqrt(2),r3=sqrt(3),g=plot.getContext('2d'),mint='#75f4c8',gold='#ffd073',blue='#7cbcff',white='#f1f7ff',red='#ff9079'
+const {sin,cos,sqrt,PI,hypot,atan2,min,max,abs}=Math,T=2*PI,r2=sqrt(2),r3=sqrt(3),g=window.zxMedia.plot(plot),mint='#75f4c8',gold='#ffd073',blue='#7cbcff',white='#f1f7ff',red='#ff9079'
 const clamp=(x,l,h)=>min(h,max(l,x)),seq=(n,f)=>Array.from({length:n},(_,i)=>f(i)),f=x=>Number(x.toFixed(3)),V=seq(8,i=>[i%4===1||i%4===2?1:-1,i%4>1?1:-1,i>=4?1:-1]),edges=[]
 V.forEach((p,i)=>V.forEach((q,j)=>{if(j>i&&p.filter((x,k)=>q[k]!=x).length===1)edges.push([i,j])}))
 const plus=(p,q,t=1)=>p.map((x,i)=>x+t*q[i]),mul=(p,t)=>p.map(x=>x*t)
@@ -82,7 +82,7 @@ function draw(){
  if([30,41].includes(page)){read.textContent=page===30?'比较两个候选角':'先检查原式分母';return}
  if(!freeMode&&hasLab)drawAxes()
  stage.querySelectorAll(".geo").forEach(el=>el.hidden=true);labelIndex=0;if(!hasLab||!plot.clientWidth||!plot.clientHeight)return
- let w=plot.clientWidth,h=plot.clientHeight;plot.width=w*2;plot.height=h*2;scale=min(w/600,h/410)*zoomLab;if(page===12&&k===3){const dx=455-x,dy=331-y;const foot=331-320*dx*dy/(dx*dx+dy*dy);scale=min(scale,h/(2*max(205,foot-195))*zoomLab)};syncCamera();g.translate(w*(1+2*panX),h*(1+2*panY));g.scale(2*scale,2*scale);g.translate(-300,-205)
+ let w=plot.clientWidth,h=plot.clientHeight;g.beginFrame();plot.width=w*2;plot.height=h*2;scale=min(w/600,h/410)*zoomLab;if(page===12&&k===3){const dx=455-x,dy=331-y;const foot=331-320*dx*dy/(dx*dx+dy*dy);scale=min(scale,h/(2*max(205,foot-195))*zoomLab)};syncCamera();g.translate(w*(1+2*panX),h*(1+2*panY));g.scale(2*scale,2*scale);g.translate(-300,-205)
  if(page<4||page>6){cue.textContent="";cue.dataset.hint=""}let msg=labType==='ell'||page===6?solid():labType==='ssa'?ssa():labType==='family'?family():triangle()
  if(!touched&&[4,5,6,24,25,26].includes(page))msg="拖动或按下一步，查看测量结果"
  if(Array.isArray(msg)){branchRead(msg);return}

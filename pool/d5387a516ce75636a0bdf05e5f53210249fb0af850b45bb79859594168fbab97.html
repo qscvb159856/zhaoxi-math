@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" /><script>// The compiler and the lesson runtime use the same roles.
+;(function(root){
+ const themes={
+  dark:{name:'深海夜蓝',pen:['#ffca68','#75f4c8','#fb7185','#f1f6ff'],gold:'#ffca68',mark:'#795721',marker:'#ffbf38',page:'#08101a'},
+  paper:{name:'宣纸晨光',page:'#f5f1e8',grid:'rgba(120,104,78,.11)',card:'#fffdf8',edge:'#dad1bf',text:'#1e293b',sub:'#556270',main:'#0d7a6f',gold:'#b56500',red:'#c73446',mark:'rgba(245,180,50,.34)',marker:'rgba(217,130,0,.32)',pen:['#c46900','#0d7a6f','#cc2e42','#1c2838'],soft:[.11,.13,.10]},
+  sky:{name:'晴空讲义',page:'#eff5fb',grid:'rgba(36,88,140,.09)',card:'#fff',edge:'#c9d9ea',text:'#0f2136',sub:'#4b627a',main:'#1268a8',gold:'#b86b00',red:'#d12f47',mark:'rgba(250,192,62,.36)',marker:'rgba(210,136,0,.32)',pen:['#c96a00','#0b7870','#d42a40','#102542'],soft:[.10,.12,.10]}
+ }
+ const colors=/#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})\b|rgba?\([\d.,%\s]+\)/gi
+ function rgb(v){
+  if(v.startsWith('#')){
+   let h=v.slice(1)
+   if(h.length<=4)h=h.replace(/./g,c=>c+c)
+   const [r,g,b,a=255]=h.match(/../g).map(x=>parseInt(x,16))
+   return [r,g,b,a/255]
+  }
+  return v.slice(v.indexOf('(')+1,-1).split(',').map(Number)
+ }
+ function role(v,prop=''){
+  const [r,g,b,a=1]=rgb(v),high=Math.max(r,g,b)
+  if(!a)return
+  const bg=/background|shadow/.test(prop),edge=/border|outline|line$/.test(prop)
+  if(prop==='--edge'||prop==='--line')return 'edge'
+  if(/shadow/.test(prop))return 'shadow'
+  if(edge&&(high<130||Math.max(r,g,b)-Math.min(r,g,b)<40))return 'edge'
+  if(high<85){
+   if(/^(color|fill|stroke)$/.test(prop))return 'on'
+   if(g>r*1.7&&g>b*.92&&g>43)return 'mainSoft'
+   return high<=27?'page':'card'
+  }
+  let k=r>b+32&&r>g+15?(g>b+26?'gold':'red'):
+   g>r+44&&g>b-18?'main':b>r+55?(r>145&&g<165?'purple':'blue'):
+   high<140?'edge':high<215?'sub':'text'
+  if(a<.27||bg&&a<.5){
+   if(['main','gold','red','blue','purple'].includes(k))return k+'Soft'
+   return a<.13?'grid':'edge'
+  }
+  if(bg&&['text','sub','edge'].includes(k))return 'card'
+  return k
+ }
+ for(const p of [themes.paper,themes.sky]){
+  Object.assign(p,{on:'#ffffff',blue:'#2067a5',purple:'#7545a2',shadow:'rgba(42,49,57,.09)'})
+  ;['main','gold','red','blue','purple'].forEach((k,i)=>p[k+'Soft']='rgba('+rgb(p[k]).slice(0,3).join(',')+','+(p.soft[i]||p.soft[0])+')')
+ }
+ function css(s){
+  return s.replace(/([-\w]+)\s*:\s*([^;{}]+)/g,(all,prop,val)=>{
+   if(/url\(|var\(--zx-/.test(val))return all
+   return all.replace(colors,c=>{
+    const k=role(c,prop)
+    return k?'var(--zx-'+k+','+c+')':c
+   })
+  })
+ }
+ const api={themes,role,rgb,colors,css}
+ if(typeof window==='undefined')module.exports=api
+ else root.zxPalette=api
+})(globalThis)
+;(()=>{
+ const {themes,colors,rgb,role}=window.zxPalette,root=document.documentElement,key='zx:theme:v1'
+ const valid=v=>Object.hasOwn(themes,v)
+ let current='dark',host
+ try{if(parent!==window&&parent.location.origin===location.origin)host=parent.zxTheme}catch{}
+ try{current=host?.id||localStorage.getItem(key)}catch{}
+ if(!valid(current))current='dark'
+ const listeners=new Set(),menus=new Set()
+ function apply(id){
+  const p=themes[id]
+  current=id
+  root.dataset.theme=id
+  for(const k of Object.keys(themes.sky)){
+   if(['name','pen','soft'].includes(k))continue
+   root.style.setProperty('--zx-'+k,id==='dark'?'':p[k])
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',p.page)
+  for(const m of menus)m.value=id
+  for(const fn of listeners)fn(id)
+ }
+ function set(id,save=true){
+  if(!valid(id)||id===current)return
+  if(save&&host)return host.set(id)
+  if(save)try{localStorage.setItem(key,id)}catch{}
+  apply(id)
+ }
+ apply(current)
+ if(host){
+  host.listen(setLocal)
+  addEventListener('pagehide',()=>host.remove(setLocal),{once:true})
+ }else addEventListener('storage',e=>{if(e.key===key)set(e.newValue,false)})
+ function setLocal(id){set(id,false)}
+ function menu(parent){
+  const el=document.createElement('select')
+  el.className='zxTheme pill';el.setAttribute('aria-label','主题')
+  for(const [id,p] of Object.entries(themes))el.add(new Option('主题 · '+p.name,id))
+  el.value=current;el.onchange=()=>set(el.value);menus.add(el);parent.append(el)
+ }
+ function ink(s){
+  const i=s.slot??themes.dark.pen.indexOf(s.c?.toLowerCase())
+  return s.marker?themes[current].marker:themes[current].pen[i]||s.c
+ }
+ // Convert dynamic styles to CSS variables once, including generated SVG diagrams.
+ function inline(el){
+  if(!el.style||el===root)return
+  for(const k of ['color','background-color','border-color','fill','stroke']){
+   const v=el.style.getPropertyValue(k)
+   if(/^rgb/.test(v)){
+    const t=role(v,k)
+    if(t)el.style.setProperty(k,'var(--zx-'+t+','+v+')',el.style.getPropertyPriority(k))
+   }
+  }
+  if(el instanceof SVGElement)for(const k of ['fill','stroke']){
+   const v=el.getAttribute(k)
+   if(v&&/^(#|rgb)/.test(v)){
+    const t=role(v)
+    if(t)el.setAttribute(k,'var(--zx-'+t+','+v+')')
+   }
+  }
+ }
+ const selector='[style],[fill],[stroke]'
+ function scan(el){inline(el);el.querySelectorAll(selector).forEach(inline)}
+ document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',themes[current].page)
+  const bar=document.querySelector('.pwa-actions')
+  if(bar)menu(bar)
+  scan(document.body)
+  new MutationObserver(records=>{
+   const dirty=new Set()
+   for(const r of records){
+    if(r.type==='attributes')dirty.add(r.target)
+    else for(const n of r.addedNodes)if(n.nodeType===1)scan(n)
+   }
+   dirty.forEach(inline)
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','fill','stroke']})
+ })
+ window.zxTheme={get id(){return current},get light(){return current!=='dark'},get p(){return themes[current]},set,menu,ink,listen:f=>listeners.add(f),remove:f=>listeners.delete(f)}
+})()
+;(()=>{
+ const {themes,role,colors,rgb}=zxPalette
+ const canonical={page:'#080f19',card:'#101b29',edge:'#34485a',text:'#edf4f2',sub:'#a5b4c3',main:'#75f4c8',gold:'#ffca68',red:'#fb7185',blue:'#70bcff',purple:'#a78bfa',on:'#09231d',mark:'#795721',grid:'#8dbcea1c',mainSoft:'#75f4c81c',goldSoft:'#ffca6821',redSoft:'#fb71851a',blueSoft:'#38bdf81a',purpleSoft:'#a78bfa1a'}
+ const reverse={}
+ // Palette hex values carry alpha=1, while computed rgb() usually omits it.
+ // Match the full RGBA tuple so opaque text and translucent tints stay distinct.
+ const key=([r,g,b,a=1])=>[r,g,b,a].join()
+ for(const id of ['paper','sky']){
+  reverse[id]=new Map()
+  for(const k of Object.keys(canonical))reverse[id].set(key(rgb(themes[id][k])),k)
+ }
+ function map(c,id,src='dark',kind=''){
+  if(typeof c!=='string'||!/^#|^rgb/.test(c))return c
+  if(id==='dark'&&src==='dark')return c
+  const [r,g,b,a=1]=rgb(c)
+  if(!a)return c
+  let k=reverse[src]?.get(key([r,g,b,a]))
+  if(c==='#795721'||c==='#645327')k='mark'
+  if(!k&&id==='dark')return c
+  k=k||role(c,kind)
+  if(kind==='color'&&['on','page','card'].includes(k))k='text'
+  if(kind==='color'&&k==='edge')k='sub'
+  if(kind==='background'&&['page','card','on'].includes(k)&&id!=='dark')return '#fff'
+  return (id==='dark'?canonical:themes[id])[k]||c
+ }
+ // Record only the current plot's immediate-mode commands. Replaying doesn't call lesson logic.
+ function plot(canvas){
+  if(canvas.zxContext)return canvas.zxContext
+  const ctx=canvas.getContext('2d'),ops=[]
+  function paint(g,k,v,id){
+   g[k]=/^(fillStyle|strokeStyle|shadowColor)$/.test(k)?map(v,id):v
+  }
+  const proxy=new Proxy(ctx,{
+   get(g,k){
+    if(k==='beginFrame')return ()=>{ops.length=0}
+    if(typeof g[k]!=='function')return g[k]
+    return (...a)=>{ops.push([k,a,true]);return g[k](...a)}
+   },
+   set(g,k,v){ops.push([k,v,false]);paint(g,k,v,zxTheme.id);return true}
+  })
+  function replay(g,id){
+   g.resetTransform();g.clearRect(0,0,canvas.width,canvas.height)
+   for(const [k,v,fn] of ops)if(fn)g[k](...v);else paint(g,k,v,id)
+  }
+  canvas.zxImages=()=>{
+   const copy=document.createElement('canvas')
+   copy.width=canvas.width;copy.height=canvas.height
+   const g=copy.getContext('2d')
+   return Object.fromEntries(Object.keys(themes).map(id=>{copy.width=canvas.width;replay(g,id);return [id,copy.toDataURL()]}))
+  }
+  canvas.zxReplay=id=>replay(ctx,id)
+  return canvas.zxContext=proxy
+ }
+ // Apply light materials only during the draw. Animation code always sees original values.
+ function three(renderer,scene,camera){
+  const canvas=renderer.domElement
+  function draw(id){
+   if(id==='dark')return renderer.render(scene,camera)
+   const changed=new Map(),emission=new Map(),lights=[],opacity=[],p=themes[id]
+   const bg=renderer.getClearColor(new THREE.Color()).clone(),alpha=renderer.getClearAlpha()
+   try{
+    if(alpha)renderer.setClearColor(p.card,alpha)
+    scene.traverseVisible(o=>{
+     if(o.isLight){lights.push([o,o.intensity]);o.intensity*=o.isHemisphereLight?1.13:.9}
+     if(!o.material)return
+     if(o.type==='GridHelper'||o.isGridHelper){opacity.push([o.material,o.material.opacity]);o.material.opacity=.14;return}
+     for(const m of [].concat(o.material)){
+      if(!m?.color||changed.has(m))continue
+      const c='#'+m.color.getHexString()
+      changed.set(m,m.color.clone())
+      const k=role(c)
+      const accent=k==='main'?p.pen[1]:p[k]
+      // Polyhedron edges are emissive tube meshes, not THREE.Line instances.
+      if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
+       emission.set(m,m.emissive.clone())
+       m.emissive.setHex(0)
+       m.color.set(c==='#dff4ff'?p.text:c==='#627d9c'?p.sub:p.pen[1])
+      }
+      else if(o.isLine||o.isPoints||o.isSprite)m.color.set(accent&&k!=='card'&&k!=='page'?accent:p.text)
+      else if(accent&&!m.map)m.color.lerp(new THREE.Color(accent),.36)
+     }
+    })
+    renderer.render(scene,camera)
+   }finally{
+    for(const [m,c] of changed)m.color.copy(c)
+    for(const [m,c] of emission)m.emissive.copy(c)
+    for(const [m,v] of opacity)m.opacity=v
+    for(const [l,v] of lights)l.intensity=v
+    if(alpha)renderer.setClearColor(bg,alpha)
+   }
+  }
+  canvas.zxReplay=draw
+  canvas.zxImages=()=>{
+   try{return Object.fromEntries(Object.keys(themes).map(id=>{draw(id);return [id,canvas.toDataURL()]}))}
+   finally{draw(zxTheme.id)}
+  }
+  draw(zxTheme.id)
+ }
+ zxTheme.listen(id=>document.querySelectorAll('canvas').forEach(c=>c.zxReplay?.(id)))
+ function image(canvas){return zxMedia.recording&&canvas.zxImages?canvas.zxImages():canvas.toDataURL()}
+ function frame(f,src){
+  const id=zxTheme.id
+  const ops=f.ops.filter(o=>o[1]!=='handwriting').map(([optional,name,args])=>{
+   const a=args.slice(),color=(i,kind)=>a[i]=map(a[i],id,src,kind)
+   if(name==='box'){color(4,a[3]<=3?'color':'background');color(6,'border')}
+   if(name==='text')color(2,'color')
+   if(name==='svg'){
+    // Older KaTeX radicals have no role flag, but use a 400em extender.
+    const kind=a[10]==='math'||a[2]?.d?.includes('400000')?'color':''
+    color(3,kind);color(4,kind)
+   }
+   if(name==='image'){
+    if(typeof a[0]==='object')a[0]=a[0][id]
+    else if(/^https?:/.test(a[0])){
+     // Service worker serves only the installed version. Scans retain their hashed names.
+     const url=new URL(a[0]),asset=url.pathname.match(/\/lesson\/([a-z]+)\/[a-f0-9]+\/((?:assets\/img|images)\/[\w.-]+)$/)
+     if(url.origin===location.origin&&asset&&location.pathname.includes('/lesson/'+asset[1]+'/'))a[0]=new URL(asset[2],location.href).href
+    }
+    else if(a[0].startsWith('data:image/svg+xml')&&src!==id){
+     const i=a[0].indexOf(',')+1
+     a[0]=a[0].slice(0,i)+encodeURIComponent(decodeURIComponent(a[0].slice(i)).replace(colors,c=>map(c,id,src)))
+    }
+   }
+   return [optional,name,a]
+  })
+  return {...f,ops}
+ }
+ window.zxMedia={plot,three,image,frame,recording:false}
+})()
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080F18" />
+  <script src="atlas.js"></script><script src="experiments.js"></script><script src="annotation.js"></script><link rel="stylesheet" href="annotation.css"><script src="bridge.js"></script><style>html,button{touch-action:manipulation}button{-webkit-user-select:none;user-select:none}</style><title>空间几何体中的多面体 · 3D 动态几何实验室</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=20261223-r1" />
+  <link rel="stylesheet" href="styles/theme.css?v=20261223-r1" />
+<link rel="stylesheet" href="styles/desk.css?v=ex55"><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
+html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
+html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
+html:is([data-theme=paper],[data-theme=sky]) :is(#sheet,#content) img{filter:none!important;mix-blend-mode:normal!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.zxGold,.hl.man){background:var(--zx-mark)!important;box-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(#slate,#paper,#stage,#stagewrap,main[data-mode=black]){background-color:var(--zx-page)!important;background-image:linear-gradient(var(--zx-grid) 1px,transparent 1px),linear-gradient(90deg,var(--zx-grid) 1px,transparent 1px)!important;background-size:28px 28px!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.geo,#labels *,svg text){text-shadow:none!important}
+html:is([data-theme=paper],[data-theme=sky]) .katex svg{fill:currentColor}
+html:is([data-theme=paper],[data-theme=sky]) :is(.pill.primary,#pens>button[aria-pressed=true],#pens>button[aria-expanded=true],#next){background:var(--zx-main)!important;color:white!important}
+html:is([data-theme=paper],[data-theme=sky]) :is(.atlasPDF,.atlasPDF button,.atlasPDF select){background:var(--zx-card);color:var(--zx-text)}
+html[data-theme] #zxTray .zxTheme{max-width:160px}
+html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
+#prints{display:none}
+@media print{
+ @page{size:landscape;margin:0}
+ html[data-theme],html[data-theme] body{display:block!important;overflow:visible!important;height:auto!important;margin:0!important}
+ body:has(#prints>img)>:not(#prints){display:none!important}
+ #prints:has(>img){display:block}
+ #prints>img{display:block;width:100vw;height:100vh;object-fit:contain;break-inside:avoid}
+ #prints>img+img{break-before:page}
+}
+@media(min-width:970px) and (max-width:1100px){.pwa-actions{gap:5px}.pwa-actions .pill{padding-inline:8px;font-size:13px}}
+@media print{html:is([data-theme=paper],[data-theme=sky]),html:is([data-theme=paper],[data-theme=sky]) body{background:white!important}#prints img{print-color-adjust:exact}}
+</style></head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+          <polygon points="16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <polyline points="5,10.5 16,17 27,10.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          <line x1="16" y1="17" x2="16" y2="28" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          <line x1="16" y1="4" x2="16" y2="17" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="2.5 2.5"/>
+        </svg>
+      </div>
+      <div class="brandtxt">
+        <h1>空间几何体中的多面体</h1>
+        <p>高中数学 · 3D 动态几何实验室</p>
+      </div>
+    </div>
+
+    <nav class="chaptertabs" id="chaptertabs" aria-label="章节切换"></nav>
+
+    <div class="topactions">
+      <button class="tbtn" id="btn-dir" type="button" title="课程目录">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h10"/></svg>
+        <span>目录</span>
+      </button>
+      <button class="tbtn" id="btn-projector" type="button" title="切换教室投影大字模式">
+        <span>投影大字</span>
+      </button>
+      <button class="tbtn" id="btn-hl" type="button" title="选中正文文字后自动加高亮块（再点一次可取消）">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.5l3 3-8.5 8.5H5v-3l8.5-8.5z"/><path d="M4 17h12"/></svg>
+        <span>高亮</span>
+      </button>
+      <button class="tbtn on" id="btn-labels" type="button" title="显示/隐藏顶点与名称标注">
+        <span>顶点标注</span>
+      </button>
+      <button class="tbtn on" id="btn-spin" type="button" title="自动旋转开关">
+        <span>自动旋转</span>
+      </button>
+      <button class="tbtn" id="btn-reset" type="button" title="重置视角 (R)">
+        <span>重置视角</span>
+      </button>
+      <button class="tbtn" id="btn-full" type="button" title="全屏演示">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg>
+        <span>全屏</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar liquid-glass" id="sidebar" aria-label="课程目录">
+      <div class="sidehead">
+        <span class="sidetitle">课程目录 <em id="sidecount">51 页</em></span>
+        <div class="sideact">
+          <button class="sidereset" id="btn-order-reset" type="button" title="恢复默认顺序">↺ 复原顺序</button>
+          <button class="sideclose" id="btn-dir-close" type="button" title="收起目录" aria-label="收起目录">×</button>
+        </div>
+      </div>
+      <nav id="navlist" class="navlist"></nav>
+      <div class="sidefoot">
+        <p>拖动 <b>⋮⋮</b> 调整播放顺序 · 点击 <b>眼睛</b> 跳过隐藏页</p>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="panel" id="panel">
+        <div class="panelhead" id="panelhead">
+          <span class="chapchip" id="chaptertag">导论</span>
+          <h2 id="ltitle">空间几何体中的多面体</h2>
+          <p id="lsubtitle" class="sub"></p>
+        </div>
+        <div class="panelbody" id="content"></div><div id="paper"></div>
+      </section>
+
+      <div class="splitter" id="splitter" title="拖动调整正文宽度 · 双击恢复默认" role="separator" aria-orientation="vertical"></div>
+
+      <section class="stagewrap" id="stagewrap">
+        <div id="slate"></div><div class="stage" id="stage">
+          <canvas id="gl"></canvas>
+          <div id="labels" class="labels"></div>
+
+          <!-- 左上角：实验读数 / 实时几何量测悬浮卡 -->
+          <div class="hud-telemetry liquid-glass" id="hud-telemetry" hidden>
+            <div class="hud-tele-head">
+              <span class="hud-dot"></span>
+              <span id="hud-tele-title">实时几何读数</span>
+            </div>
+            <div class="hud-tele-grid" id="hud-tele-grid"></div>
+          </div>
+
+          <!-- 右上角：视角预设切换 + 图种提示 -->
+          <div class="hud-topright" id="hud-topright">
+            <div class="view-switcher liquid-glass" id="view-switcher" role="group" aria-label="视角切换">
+              <button type="button" class="vsw on" data-view="iso">立体</button>
+              <button type="button" class="vsw" data-view="top">俯视</button>
+              <button type="button" class="vsw" data-view="front">前视</button>
+              <button type="button" class="vsw" data-view="side">侧视</button>
+            </div>
+            <div id="stagekind" class="stagekind"></div>
+          </div>
+
+          <!-- 中上 / 底部精讲徽标（按需启用） -->
+          <div id="solbadge" class="solbadge"></div>
+          <div id="solcap" class="solcap"></div>
+
+          <!-- 左下角：点击面识别与提示 -->
+          <div id="pickinfo" class="pickinfo liquid-glass"></div>
+          <div class="stagehint" id="stagehint">拖动旋转 · 滚轮缩放 · 右键平移 · 点面识别</div>
+
+          <!-- 右下角：动态截面 / 截取动画控制器（frustumCut / pyr-q2） -->
+          <div class="anim-bar liquid-glass" id="anim-bar" hidden>
+            <button type="button" class="abtn primary" id="anim-play">暂停</button>
+            <input type="range" id="anim-range" min="0" max="1" step="0.005" value="0.5" aria-label="动画进度" />
+            <output id="anim-val">50%</output>
+            <button type="button" class="abtn" id="anim-replay" title="重播">重播</button>
+          </div>
+        </div>
+
+        <div class="netpanel" id="netbox"></div>
+        <div class="quizpanel" id="quizbox"></div>
+      </section>
+    <canvas id="overlay"></canvas><i id="nib" hidden></i></main>
+  </div>
+
+  <div class="dirmask" id="dirmask"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="bottombar" role="contentinfo">
+    <button class="nav" id="btn-prev" type="button">‹ 上一页</button>
+    <div id="modes"><button data-mode="guide">内置板书</button><button data-mode="black">自由黑板</button><button data-mode="note">自由批注</button></div><nav id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></nav><button id="exportBtn">导出 PDF</button><div class="progress" id="progress-track" title="点击快速跳转进度">
+      <div class="progressbar" id="progressbar"></div>
+    </div>
+    <span class="pagenum" id="pagenum">1 / 51</span>
+    <button class="nav primary" id="btn-next" type="button">下一页 ›</button>
+  </footer><dialog id="pdfBox"><h2>导出课堂板书</h2>
+<p id="scopeInfo"></p><label><input type="radio" name="scope" value="used" checked>本次有板书的页</label>
+<label><input type="radio" name="scope" value="single">仅当前页</label>
+<label><input type="checkbox" id="withSteps" checked>包含已展开的解析步骤</label>
+<p>保留题干、选项、图形和笔迹，隐藏工具栏与判题结果。<br>按当前视角生成深色横版 PDF。iPad 可点开文件后分享保存。</p><p id="pdfStatus" role="status"></p><a hidden id="pdfLink" target="_blank" style="color:#75f4c8">打开 PDF ↗</a>
+<nav><button>取消</button><button id="fallback">备用打印</button><button id="printAction" class="on">下载 PDF</button></nav></dialog><div id="prints"></div>
+
+
+  <!-- 先加载本地 Three.js（r150）与本地 KaTeX，再动态加载 core/index.js 与 core/native.js -->
+  <script src="vendor/three.min.js?v=20261223-r1"></script>
+  <script src="vendor/katex/katex.min.js?v=20261223-r1"></script>
+  <script src="vendor/katex/auto-render.min.js?v=20261223-r1"></script>
+  <script type="module" src="src/main.js?v=ex55"></script>
+</body>
+</html>

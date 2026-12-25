@@ -30,7 +30,7 @@ function makeStage(gl,stage){
   if(!gl.clientWidth||!gl.clientHeight)return
   cam.position.set(45*sin(s.theta)*cos(s.phi),45*sin(s.phi),45*cos(s.theta)*cos(s.phi))
   cam.lookAt(0,0,0);cam.updateMatrixWorld()
-  renderer.render(world,cam)
+  window.zxMedia.three(renderer,world,cam)
   const w=gl.clientWidth,h=gl.clientHeight,taken=[]
   for(const [p,el] of items){
    let v=V(...p).applyMatrix4(root.matrixWorld).project(cam)

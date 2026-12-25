@@ -1,14 +1,14 @@
 [hidden]{display:none!important}
-#stage{background:radial-gradient(ellipse at 50% 45%,#17384e,#081421 76%)}
+#stage{background:radial-gradient(ellipse at 50% 45%,var(--zx-card,#17384e),var(--zx-card,#081421) 76%)}
 #stage .vlabel .katex{font-size:1.12em}
 #main .hud-tele-head{display:flex;gap:6px;font-variant-numeric:tabular-nums}
 #main #hud-telemetry{max-width:calc(100% - 266px);padding:9px 12px}
 #main #hud-tele-grid{display:none}
-#main #hud-tele-title{font-size:13px;color:#bcfbe9}
-#motionName{color:#bad6e8;white-space:nowrap}
+#main #hud-tele-title{font-size:13px;color:var(--zx-main,#bcfbe9)}
+#motionName{color:var(--zx-text,#bad6e8);white-space:nowrap}
 .switches{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0}
-.switches button,#reference{color:#96f7da;background:#103331;border:1px solid #396860;border-radius:10px;padding:9px 14px;font-size:.93em;cursor:pointer}
-.switches button:hover,#reference:hover{background:#22544d}
+.switches button,#reference{color:var(--zx-main,#96f7da);background:var(--zx-mainSoft,#103331);border:1px solid var(--zx-edge,#396860);border-radius:10px;padding:9px 14px;font-size:.93em;cursor:pointer}
+.switches button:hover,#reference:hover{background:var(--zx-mainSoft,#22544d)}
 #reference{width:100%;margin:12px 0}
 #main:not([data-mode=guide]) #reference{display:none}
 #content .prop .katex,#content .sstext .katex,#content .q-stem .katex{font-size:1.07em}
@@ -46,15 +46,15 @@
 
 .switches.lab{gap:6px;margin:12px 0}
 #content .lab button{font:inherit;font-size:14px;font-weight:600;padding:9px 12px;min-height:36px}
-#content .lab button[aria-pressed=true]{background:#75f4c8;color:#061a1b;border-color:#8cffdc}
-#content .lab button[aria-pressed=true].negative{background:#ff9da9;color:#2b0a13;border-color:#ff9da9}
+#content .lab button[aria-pressed=true]{background:var(--zx-main,#75f4c8);color:var(--zx-on,#061a1b);border-color:var(--zx-main,#8cffdc)}
+#content .lab button[aria-pressed=true].negative{background:var(--zx-red,#ff9da9);color:var(--zx-on,#2b0a13);border-color:var(--zx-red,#ff9da9)}
 #cutFields,#labInfo{width:100%;box-sizing:border-box}
 #cutFields{display:grid;gap:4px;padding:6px 0}
-#cutFields label{display:grid;grid-template-columns:5em minmax(30px,1fr) 3.5em;align-items:center;gap:10px;font-size:15px;color:#d5e9f5}
-#cutFields input{min-width:0;width:100%;height:28px;accent-color:#75f4c8;touch-action:none}
-#cutFields output{text-align:right;color:#ffca68;font-variant-numeric:tabular-nums}
-#labInfo{font-size:15px;color:#95f9d5;border-left:3px solid #75f4c8;background:#12302f;padding:8px 12px;line-height:1.5;border-radius:5px}
-#labInfo.opposite{color:#ffbdc7;background:#331c29;border-color:#fb7185}
-#main #hud-telemetry.oblique #hud-tele-title{color:#ff9da9}
+#cutFields label{display:grid;grid-template-columns:5em minmax(30px,1fr) 3.5em;align-items:center;gap:10px;font-size:15px;color:var(--zx-text,#d5e9f5)}
+#cutFields input{min-width:0;width:100%;height:28px;accent-color:var(--zx-main,#75f4c8);touch-action:none}
+#cutFields output{text-align:right;color:var(--zx-gold,#ffca68);font-variant-numeric:tabular-nums}
+#labInfo{font-size:15px;color:var(--zx-main,#95f9d5);border-left:3px solid var(--zx-main,#75f4c8);background:var(--zx-mainSoft,#12302f);padding:8px 12px;line-height:1.5;border-radius:5px}
+#labInfo.opposite{color:var(--zx-red,#ffbdc7);background:var(--zx-card,#331c29);border-color:var(--zx-red,#fb7185)}
+#main #hud-telemetry.oblique #hud-tele-title{color:var(--zx-red,#ff9da9)}
 #main[data-mode=note] .lab{margin:6px 0}
 #main #content .lab input{margin:0}

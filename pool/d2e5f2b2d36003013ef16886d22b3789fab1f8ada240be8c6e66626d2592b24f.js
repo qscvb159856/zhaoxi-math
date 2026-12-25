@@ -1,4 +1,4 @@
-export function handout({id,stage3d,quiz,LESSONS,hasMarks,inkKey,finishInk}){
+function handout({id,stage3d,quiz,LESSONS,hasMarks,inkKey,finishInk}){
 const {max,min}=Math,T=Math.PI*2,mint='#75f4c8',white='#edf6ff'
 const [main,stage,gl,panel,content,overlay,slate,paper,prints,pdfBox,pdfLink,pdfStatus,scopeInfo,withSteps,printAction,fallback]=
 'main stage gl panel content overlay slate paper prints pdfBox pdfLink pdfStatus scopeInfo withSteps printAction fallback'.split(' ').map(id)
@@ -20,7 +20,7 @@ function capture(page){
   const r=rect(el)
   if(r.width&&r.height)op('grid',r.x,r.y,r.width,r.height,dots)
  }
- function photo(el,src=el.toDataURL()){
+ function photo(el,src=zxMedia.image(el)){
   const r=rect(el)
   if(r.width&&r.height)op('image',src,r.x,r.y,r.width,r.height)
  }
@@ -29,7 +29,7 @@ function capture(page){
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),range=document.createRange()
   for(let node;node=walker.nextNode();){
    const el=node.parentElement
-   if(!node.data.trim()||el.closest('svg,[hidden],.solstep:not(.revealed),.step-lock,.steps-head,.solstepbar,.q-feedback,.q-actions,.opt-mark,.btn-origin,.sliders,.qbtns,.qtip,.quizscore,.nethint,.rot-ctrl,.eval-actions,#lens,#example55 button,.katex-mathml'))continue
+   if(!node.data.trim()||el.closest('svg,[hidden],.solstep:not(.revealed),.step-lock,.steps-head,.solstepbar,.switches,#reference,.written-wrap,.written-ans,.q-feedback,.q-actions,.opt-mark,.btn-origin,.sliders,.qbtns,.qtip,.quizscore,.nethint,.rot-ctrl,.eval-actions,#lens,.katex-mathml'))continue
    optional=!!el.closest(".steps-card");const s=getComputedStyle(el)
    if(!el.getClientRects().length||s.visibility==='hidden'||el.closest('.steps-card')&&!includeSteps)continue
    range.selectNodeContents(node)
@@ -57,7 +57,7 @@ function capture(page){
    if(el.localName==='path')path=new window.zxPath(el.getAttribute('d'))
    if(el.localName==='circle'){path=new window.zxPath();path.arc(val('cx'),val('cy'),val('r'),0,T)}
    if(el.localName==='line'){path=new window.zxPath();path.moveTo(val('x1'),val('y1'));path.lineTo(val('x2'),val('y2'))}
-   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily)
+   op('svg',[r.x,r.y,r.width,r.height],[m.a,m.b,m.c,m.d,m.e,m.f],path,el.closest('.katex')?s.color:s.fill,s.stroke,parseFloat(s.strokeWidth),el.textContent,val('x'),val('y'),s.fontSize+' '+s.fontFamily,el.closest('.katex')?'math':null)
   }
  }
 
@@ -67,10 +67,10 @@ function capture(page){
  const a=rect(content)
  // Wide typesetting for long explanations. Preserve live coordinates on marked pages.
  let body=content
- if(!hasMarks(inkKey())&&content.querySelector('.steps-card,.sliders')){
+ if(!window.atlas?.has()&&!hasMarks(inkKey())&&content.querySelector('.steps-card,.sliders')){
   body=content.cloneNode(true)
   body.removeAttribute('id')
-  body.querySelectorAll('.solstep:not(.revealed),.steps-head,.solstepbar,.q-actions,.q-feedback,.sliders,.eval-actions').forEach(el=>el.remove())
+  body.querySelectorAll('.steps-card[hidden],.switches,#reference,.written-wrap,.written-ans,.solstep:not(.revealed),.steps-head,.solstepbar,.q-actions,.q-feedback,.sliders,.eval-actions').forEach(el=>el.remove())
   if(!includeSteps||!body.querySelector('.solstep.revealed'))body.querySelector('.steps-card')?.remove()
   body.classList.add('paperCopy')
   body.style.cssText='position:fixed;left:-5000px;top:0;pointer-events:none;overflow:visible;max-height:none!important;height:auto!important;width:'+a.width+'px'
@@ -81,9 +81,9 @@ function capture(page){
   for(let i=1;i<=8&&body.scrollHeight>a.height*(1+.18*i);i++)body.style.width=a.width*(1+.18*i)+'px'
  }
  const origin=rect(body)
- const factor=min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
- if(body===content&&(factor<.999||content.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,content.scrollLeft,content.scrollTop,false])
- op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',body.scrollLeft-origin.x,body.scrollTop-origin.y)
+ const fixed=body===content&&hasMarks(inkKey());const factor=fixed?1:min(1,a.height/body.scrollHeight,a.width/body.scrollWidth)
+ if(!fixed&&body===content&&(factor<.999||content.scrollTop))panels.push([a.x,a.y,a.width,a.height,factor,content.scrollLeft,content.scrollTop,false])
+ op('save');op('clipBox',a.x,a.y,a.width,a.height);op('translate',a.x,a.y);op('scale',factor,factor);op('translate',fixed?-origin.x:body.scrollLeft-origin.x,fixed?-origin.y:body.scrollTop-origin.y)
  for(const el of body.querySelectorAll('.defbox,.duocard,.opt-btn,.fcard,.prop,.qcard,.hl,.tag,.q-badge,.solstep.revealed')){
   optional=!!el.closest('.steps-card')
   box(el,el.matches('.hl')?'#645327':'#15283a',8,'#29445b')
@@ -116,7 +116,7 @@ function capture(page){
    if(id('netbox').classList.contains('on')){box(id('netbox'),'#0d1d2c');glyphs(id('netbox'))}
   }
  }
- if(hasMarks(inkKey()))op('handwriting',overlay.toDataURL(),base.x,base.y,W,H,false,panels)
+ if(zxMedia.recording||hasMarks(inkKey()))op('handwriting',zxMedia.recording?null:overlay.toDataURL(),base.x,base.y,W,H,false,panels)
  frames.set(page,{ops,W,H,mode,ink:hasMarks(inkKey()),note:mode==='note',steps:includeSteps&&!!content.querySelector('.solstep.revealed'),left:base.x,top:base.y})
 }
 async function composite(frame,include){
@@ -125,7 +125,7 @@ async function composite(frame,include){
  const w=canvas.width=Math.round(max(W,H)*ratio),h=canvas.height=Math.round(H*ratio)
  try{
  const c=canvas.getContext('2d',{alpha:false})
- c.fillStyle='#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
+ c.fillStyle=zxTheme.light?'#fff':'#080f19';c.fillRect(0,0,w,h);c.scale(ratio,ratio);c.translate((max(W,H)-W)/2-left,-top)
  function clipBox(x,y,w,h){c.beginPath();c.rect(x,y,w,h);c.clip()}
  const actions={
   clipBox,
@@ -138,8 +138,8 @@ async function composite(frame,include){
    c.save();clipBox(x,y,w,h);c.translate(x+w/2,y+h/2)
    const grd=c.createRadialGradient(0,-h*.08,0,0,0,max(w,h)*.6)
    grd.addColorStop(0,'#173551');grd.addColorStop(1,'#070d16')
-   c.fillStyle=dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
-   c.fillStyle=dots?'#34485a':'#8dbcea1c'
+   c.fillStyle=zxTheme.light?'#fff':dots?'#0b1621':grd;c.fillRect(-w/2,-h/2,w,h)
+   c.fillStyle=zxTheme.light?zxTheme.p.grid:dots?'#34485a':'#8dbcea1c'
    const d=dots?24:28
    for(let i=d/2-Math.ceil(w/(2*d))*d;i<w/2;i+=d){
     if(dots){for(let j=-h/2;j<h/2;j+=d)c.fillRect(i,j,2,2)}
@@ -152,7 +152,7 @@ async function composite(frame,include){
    c.save();c.font=font;c.fillStyle=color;c.textBaseline='alphabetic'
    const m=c.measureText(str)
    const baseline=y+((m.fontBoundingBoxAscent||parseFloat(font.split(' ')[2])*.8)-(m.fontBoundingBoxDescent||0))/2
-   if(halo){c.strokeStyle='#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
+   if(halo){c.strokeStyle=zxTheme.light?'#fff':'#071625';c.lineWidth=3;c.strokeText(str,x,baseline,width)}
    c.fillText(str,x,baseline,width);c.restore()
   },
   svg(bounds,m,path,fill,stroke,width,str,x,y,font){
@@ -169,7 +169,7 @@ async function composite(frame,include){
    if(invert){
     const f=min(w/img.width,h/img.height)
     x+=(w-img.width*f)/2;y+=(h-img.height*f)/2;w=img.width*f;h=img.height*f
-    c.filter='invert(1)';c.globalCompositeOperation='screen'
+    if(!zxTheme.light){c.filter='invert(1)';c.globalCompositeOperation='screen'}
    }
    c.save()
    c.beginPath();c.rect(x,y,w,h)
@@ -271,7 +271,7 @@ async function download(backup){
    if(pdfLink.href)URL.revokeObjectURL(pdfLink.href)
    const link=document.createElement('a')
    link.href=pdfLink.href=URL.createObjectURL(makePDF(images))
-   link.download='空间几何体中的多面体-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
+   link.download='空间几何体中的旋转体-课堂板书.pdf';link.target='_blank';document.body.append(link);link.click();link.remove()
    pdfStatus.textContent='已生成 '+images.length+' 页。未自动下载时请点下方链接。';pdfLink.hidden=false
   }
  }catch(e){console.error(e);pdfStatus.textContent='导出未完成，'+(e.message||'请检查图片加载后重试')}

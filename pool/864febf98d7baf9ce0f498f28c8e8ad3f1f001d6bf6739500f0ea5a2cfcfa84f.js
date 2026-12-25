@@ -11,6 +11,7 @@ window.zxTools=function({main,key,only,ink}){
  const more=button('moreInk','更多 ▴'),tray=document.createElement('div')
  tray.id='zxTray';tray.hidden=true
  for(const id of ['colors','sizes','wipe','visibilityInk'])tray.append(by(id))
+ zxTheme.menu(tray)
  bar.prepend(tap,marker);bar.append(more,tray)
  function expand(v){tray.hidden=!v;more.setAttribute('aria-expanded',v)}
  more.onclick=()=>expand(tray.hidden)
