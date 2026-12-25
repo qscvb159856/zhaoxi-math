@@ -1,0 +1,35 @@
+#sheet .answerBox{display:flex;align-items:center;gap:.45em;flex-wrap:wrap;margin-top:.55em;font-size:.85em}
+.answerBox input{flex:1;min-width:6em;background:#081523;color:#edf5ff;border:1px solid #49677e;border-radius:8px;padding:.6em;font:inherit}
+.answerBox output{width:100%}
+.answerBox button,details summary{color:var(--mint);cursor:pointer}
+details{border:1px solid #36536c;padding:.35em .65em;border-radius:10px;margin-top:.45em;background:#0b1826;font-size:.92em}
+.proof label{display:block}.proof input{width:auto}
+#sheet .katex,#board .katex{white-space:nowrap}
+#sheet .katex{font-size:1.06em}
+#board .line{padding:.42em .45em;line-height:1.75;gap:.45em}
+#board .line b{flex:none;white-space:nowrap}
+#board .line div,.katex{overflow-wrap:normal}
+#board .prompt{font-size:.9em;text-align:center;color:#8ca8be;margin-top:1em}
+#tools:empty{display:none}
+#tools label{display:flex;align-items:center;gap:.5em;color:var(--gold)}
+#tools input{width:clamp(100px,15vw,230px);touch-action:none}
+#tools label,#grade{position:relative;z-index:7}
+#tools button{min-height:38px}
+#main[data-page="1"] h2{font-size:2.15em;letter-spacing:.08em;margin-top:.4em}
+#main[data-page="1"] #sheet{padding:2vw}
+#main[data-page="1"] #sheet small{color:var(--gold);font-size:1em}
+#main[data-page="12"] .opts,#main[data-page="9"] .opts,#main[data-page="24"] .opts{grid-template-columns:1fr 1fr;gap:.35em}
+#main[data-page="12"] .opts button,#main[data-page="9"] .opts button,#main[data-page="24"] .opts button{padding:.45em .65em}
+#main .answerBox input{font-size:16px}
+@media(min-width:960px) and (max-width:1120px){body header nav strong{display:block;font-size:17px}}
+.map{display:block;width:100%;max-height:58vh;font:17px "Microsoft YaHei",sans-serif;text-anchor:middle}
+.map [role=button]{cursor:pointer}.map [role=button]:is(:hover,:focus) path{fill:#255762;stroke:#ffca68}
+.review{display:grid;gap:.6em;margin:2vh 1vw}
+.review button{text-align:left;color:var(--mint)}
+#main .bar{flex-wrap:nowrap}#main .bar #note{white-space:nowrap}
+#main .bar:has(#grade:not([hidden])) #ref{display:none}
+#main .bar #verdict{white-space:nowrap}
+#main[data-page="18"] .opts button{padding:.12em .35em}
+@media(max-width:1100px){#main .bar #note{display:none} #main .bar{gap:.2em} #switcher button{font-size:14px} #main #tools{gap:.35em;padding:.4em}}
+@media(max-width:940px){#switcher button{padding:.36em .35em;font-size:13px} #main .bar:has(#grade:not([hidden])) #tag{display:none}}
+@media(max-height:650px){#main .lab #sheet,#main.lab #sheet{max-height:74%}#main.lab #board{flex-basis:24%}}
