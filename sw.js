@@ -1,4 +1,4 @@
-const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"62cacf0921c39133c549e0ba4b6f06d561f199374fe8240b3a3c1348b0205e0a","catalog.json":"0023041a2d1afd611e836702b42b214a0f8b1115480602efc2644c713cd583f1"}, BUILD="4d995b3035240cb3"
+const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"3b9190943274c08587ba151b57ca68cd8302a26fc9593fc101ece9f97bcc96b3","catalog.json":"8ad145966209aeeb6b98bf15940e26f9b80c0d9b69eb688faa63e9cdab784dfe"}, BUILD="4ec6bd9b3d93a8e2"
 const root=self.registration.scope, url=p=>new URL(p,root).href
 const ns='zx:'+root, shellName=ns+'shell:'+BUILD, dataName=ns+'data'
 const openData=()=>caches.open(dataName)
@@ -32,7 +32,6 @@ async function fill(paths){
 self.addEventListener('install',e=>e.waitUntil(fill(essential)))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  await self.clients.claim()
- for(const k of await caches.keys())if(k.startsWith(ns+'shell:')&&k!==shellName)await caches.delete(k)
 })()))
 const stateURL=url('installed.json')
 let currentMap
@@ -45,7 +44,6 @@ const unique=c=>new Set(Object.values(c.files))
 const objects=async cache=>new Set((await cache.keys()).filter(r=>r.url.startsWith(url('pool/'))).map(r=>r.url.split('/').pop()))
 async function collect(cache,installed){
  const used=new Set(Object.values(installed).flatMap(c=>Object.values(c.files)))
- for(const k of await objects(cache))if(!used.has(k))await cache.delete(keyOf(k))
 }
 let directory
 async function catalog(){
@@ -72,6 +70,19 @@ async function snapshot(cache,installed){
 async function transact({op,id},port){
  const cache=await openData(),installed=await state(cache)
  if(op==='status')return snapshot(cache,installed)
+ if(installed[id]){
+  const active=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('zx:'+new URL(root).pathname+':'+id+':draftB')
+   request.onupgradeneeded=()=>request.transaction.abort()
+   request.onerror=()=>request.error.name==='AbortError'?resolve(false):reject(request.error)
+   request.onsuccess=()=>{
+    const db=request.result,r=db.transaction('meta').objectStore('meta').get('head')
+    r.onerror=()=>reject(r.error);r.onsuccess=()=>{db.close();resolve(r.result?.active)}
+   }
+  })
+  if(active)throw Error('本课有未完成草稿，请先导出并手动结束本堂')
+  await cache.put(url('history/'+id+'/'+installed[id].version),new Response(JSON.stringify(installed[id])))
+ }
  if(op==='remove')delete installed[id]
  else if(op==='save'){
   const {courses,sizes}=await catalog(),course=courses.find(c=>c.id===id)
@@ -122,7 +133,8 @@ self.addEventListener('message',e=>{
 })
 async function lesson(p){
  const [,id,v,...rest]=p.split('/'),cache=await openData()
- const course=(currentMap||await state(cache))[id]
+ let course=(currentMap||await state(cache))[id]
+ if(course?.version!==v)course=await (await cache.match(url('history/'+id+'/'+v)))?.json()
  if(course?.version===v){
   const k=course.files[rest.join('/')]
   if(k){

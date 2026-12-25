@@ -542,7 +542,9 @@ async function closeLesson(){
  const book=child?.zxBook
  if(book&&!(await book.leave()))return false
  clearTimeout(loadTimer)
- if(child?.zxFlush?.()===false){
+ let failed=child?.zxFlush?.()===false
+ try{await child?.zxDraft?.settled()}catch{failed=true}
+ if(failed){
   $('warning').textContent='笔迹未保存，请先导出后再退出'
   if(!confirm('笔迹未保存，仍要退出本课吗？'))return false
  }
@@ -559,7 +561,8 @@ async function openLesson(c){
  $('loading').textContent='正在打开课件…'
  frame=node('iframe','')
  frame.title=c.title;frame.allowFullscreen=true
- frame.src='./lesson/'+c.id+'/'+state.valid[c.id]+'/index.html'
+ const pilot=new URLSearchParams(location.search).get('zxPilot')
+ frame.src='./lesson/'+c.id+'/'+state.valid[c.id]+'/index.html'+(['A','shadow'].includes(pilot)?'?zxPilot='+pilot:'')
  $('viewer').append(frame)
  loadTimer=setTimeout(failLesson,16000)
 }
