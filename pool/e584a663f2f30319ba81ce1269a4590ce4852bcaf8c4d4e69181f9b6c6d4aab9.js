@@ -27,7 +27,7 @@ function controls(){
  if(page===6&&mode)s=['a',1,4,3,1]
  if(page===18&&mode)s=mode===1?['圆心角',24,156,65,1]:null
  tools.innerHTML=(branches[page]||[]).map((v,j)=>'<button aria-pressed="'+(mode===j)+'" onclick="switchFigure('+j+')">'+v+'</button>').join('')+
- (s?'<label>'+s[0]+' <input id="slider" aria-label="'+s[0]+'" type="range" min="'+s[1]+'" max="'+s[2]+'" value="'+u+'" step="'+s[4]+'"></label>':'')
+ (s?'<label>'+(s[0].match(/^[a-z]$/i)?tex(s[0]):s[0])+' <input id="slider" aria-label="'+s[0]+'" type="range" min="'+s[1]+'" max="'+s[2]+'" value="'+u+'" step="'+s[4]+'"></label>':'')
  if(s)tools.querySelector('input').oninput=e=>{u=+e.target.value;draw()}
 }
 function moveFigure(e){
@@ -45,7 +45,9 @@ function draw(){
  scale=min(W/600,(H-50)/440)*zoomLab
  g.scale(ratio,ratio);g.translate(W*(.5+panX),H*(.5+panY)+22);g.scale(scale,scale);g.translate(-300,-220)
  syncCamera();magnify.disabled=viewLocked()
+ const tags=[],segments=[]
  function path(ps,color=mint,fill='',dash=false,width=3){
+  if(width>=2)ps.slice(1).forEach((q,i)=>segments.push([ps[i],q]))
   g.save();g.beginPath();ps.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y))
   if(fill){g.fillStyle=fill;g.fill()}
   g.strokeStyle=color;g.lineWidth=width;g.lineJoin='round'
@@ -53,15 +55,15 @@ function draw(){
   g.stroke();g.restore()
  }
  function label(p,s,dx=0,dy=0,c=white,size=24){
-  g.font='600 '+size+'px "Cambria Math","Microsoft YaHei",sans-serif'
-  g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#0a1625'
-  g.strokeText(s,p[0]+dx,p[1]+dy);g.fillStyle=c;g.fillText(s,p[0]+dx,p[1]+dy)
+  tags.push({p,s:String(s),dx,dy,c,size})
  }
  function dot(p,c=gold){g.beginPath();g.arc(...p,4.5,0,T);g.fillStyle=c;g.fill()}
  const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2]
- function side(a,b,s,dx,dy,c=white){label(mid(a,b),s,dx,dy,c)}
+ function side(a,b,s,dx,dy,c=white){label(mid(a,b),s,dx,dy,c);tags.at(-1).edge=[a,b]}
  function arc(p,q,r,c=gold,size=32){
   const angle=a=>Math.atan2(a[1]-p[1],a[0]-p[0]),a=angle(q),b=angle(r)
+  const span=Math.atan2(sin(b-a),cos(b-a)),ring=i=>[p[0]+size*cos(a+i*span/12),p[1]+size*sin(a+i*span/12)]
+  for(let i=0;i<12;i++)segments.push([ring(i),ring(i+1)])
   g.beginPath();g.arc(...p,size,a,b,sin(b-a)<0);g.lineWidth=3;g.strokeStyle=c;g.stroke()
  }
  function tri(a,b,c,color=mint){path([a,b,c,a],color,color+'17');[a,b,c].forEach(p=>dot(p,color))}
@@ -85,7 +87,7 @@ function draw(){
   info=['从轮廓开始','观察三个顶点','内角 A、B、C','角与对边一一对应','保留 A、C、a','保留 A、C、b','保留 a、b、A','只知三边，怎样求角？'][k]
  }else if(page===5||page===21){
   const L=[222,331],R=[537,331],P=at(L,189,u),D=[P[0],331],left=page===5?'B':'C'
-  tri(P,L,R);label(P,'A',0,-27);label(L,left,-14,28);label(R,page===5?'C':'B',19,22)
+  tri(P,L,R);label(P,'A',0,-27);if(u!==90||k<(page===5?1:2))label(L,left,-14,28);label(R,page===5?'C':'B',19,22)
   side(L,R,'a',0,39);side(P,L,page===5?'c':'b',-21,-13);side(P,R,page===5?'b':'c',22,-11)
   arc(L,P,R);if(k){
    if(u>90)path([D,L],blue,'',true)
@@ -190,5 +192,76 @@ function draw(){
   if(page===22)path([C,[C[0],A[1]],A],gold,'',true)
   info=({1:'A = '+u+'°　a ≈ '+num(sqrt(25-24*cos(angle*rad))),14:'k = '+u+'　同一形状，等比缩放',20:bad?'30° 与负余弦矛盾':'候选 A = '+angle+'°',22:'底和高相同，面积相同',23:mode?'直角支不满足第二个等式':'检验等腰支',24:'换底，面积不变'})[page]
  }
- read.textContent=info;read.style.color=bad?red:gold
+ placeMath(tags,segments,W,H,g,info,bad)
 }
+const mathCache=new Map()
+function graphText(node,value){
+ if(node.dataset.value===value)return
+ node.dataset.value=value
+ node.replaceChildren()
+ for(const part of value.split(/([A-Za-z\d.=?°√∠≈ ]+)/)){
+  if(!part.trim())continue
+  if(!/[A-Za-z\d?≈]/.test(part)){node.append(part);continue}
+  const tex=part.trim().replace(/B([12])/g,'B_$1').replace(/√(\d+)/g,'\\sqrt{$1}').replace(/ m/g,'\\,\\mathrm{m}').replaceAll('°','^\\circ').replaceAll('∠','\\angle ').replaceAll('≈','\\approx ')
+  try{
+   if(!mathCache.has(tex)){
+    const el=document.createElement('span')
+    katex.render(tex,el,{trust:false,output:'html'})
+    mathCache.set(tex,el)
+    if(mathCache.size>256)mathCache.delete(mathCache.keys().next().value)
+   }
+   node.append(mathCache.get(tex).cloneNode(true))
+  }catch(e){console.error(page,k,tex,e);node.append(part)}
+ }
+}
+function placeMath(tags,segments,W,H,g,info,bad){
+ const project=([x,y])=>[W*(.5+panX)+(x-300)*scale,H*(.5+panY)+22+(y-220)*scale]
+ const lines=segments.map(([a,b])=>[project(a),project(b)])
+ const used=[],extras=[],old=[...stage.querySelectorAll('.geo')]
+ const lens=stage.querySelector('#lens')
+ if(lens){const r=lens.getBoundingClientRect(),b=stage.getBoundingClientRect();used.push([r.left-b.left,r.top-b.top,r.right-b.left,r.bottom-b.top])}
+ const vertices=new Map(tags.filter(t=>!t.edge&&/^[A-Z]/.test(t.s)).map(t=>[t.p,t.s]))
+ for(const p of vertices.keys()){const [x,y]=project(p);used.push([x-5,y-5,x+5,y+5])}
+ tags.forEach((t,i)=>{
+  const el=t.el=old[i]||document.createElement('span')
+  if(!el.parentNode){el.className='geo';stage.append(el)}
+  el.hidden=false
+  el.style.fontSize=clamp(t.size*scale,16,32)+'px'
+  el.style.color=t.c
+  graphText(el,t.s)
+ })
+ old.slice(tags.length).forEach(el=>el.remove())
+ for(const t of tags)t.box=t.el.getBoundingClientRect()
+ for(const {el,box,p,s,dx,dy,c,edge} of tags){
+  const [x,y]=project(p),w=box.width/2+4,h=box.height/2+4
+  if(x<0||y<0||x>W||y>H){el.hidden=true;continue}
+  const d=hypot(dx,dy)||1,ux=dx/d,uy=dy/d
+  const tx=edge?edge[1][0]-edge[0][0]:0,ty=edge?edge[1][1]-edge[0][1]:0
+  const options=[[dx*scale,dy*scale]]
+  for(const r of [max(24,d*scale),max(34,d*scale+12),max(46,d*scale+24)]){
+   for(const t of edge?[0,.15,-.15,.27,-.27]:[0])
+    for(const sign of edge?[1,-1]:[1])options.push([sign*ux*r+t*tx*scale,sign*uy*r+t*ty*scale])
+  }
+  const direct=options.length
+  for(const r of [30,47,65,82])for(let j=0;j<16;j++){
+   const a=Math.atan2(dy,dx)+j*PI/8;options.push([r*cos(a),r*sin(a)])
+  }
+  const ok=options.some(([a,b],i)=>{
+   const X=x+a,Y=y+b,l=X-w,r=X+w,u=Y-h,v=Y+h
+   if(l<0||r>W||u<0||v>H||used.some(([L,U,R,V])=>l<R&&L<r&&u<V&&U<v))return false
+   if(lines.some(([[A,B],[C,D]])=>max(A,C)>=l&&min(A,C)<=r&&max(B,D)>=u&&min(B,D)<=v&&abs((X-A)*(D-B)-(Y-B)*(C-A))<=w*abs(D-B)+h*abs(C-A)))return false
+   if(i>=direct){
+    const f=1-min(w/abs(a),h/abs(b))
+    g.beginPath();g.moveTo(...p);g.lineTo(p[0]+a*f/scale,p[1]+b*f/scale)
+    g.strokeStyle=c;g.lineWidth=1.2/scale;g.stroke()
+   }
+   if(page===26)g.clearRect(p[0]+(a-w+2)/scale,p[1]+(b-h+2)/scale,(2*w-4)/scale,(2*h-4)/scale)
+   used.push([l,u,r,v]);el.style.left=X+'px';el.style.top=Y+'px'
+   return true
+  })
+  if(!ok){el.hidden=true;const name=edge?.map(q=>vertices.get(q)||'').join('');extras.push((name?name+' = ':vertices.has(p)?'顶点 '+vertices.get(p)+' 处 ':'')+s)}
+ }
+ graphText(read,[info,...extras].join('　'));read.style.color=bad?red:gold
+}
+document.fonts.addEventListener('loadingdone',()=>{if(hasLab)draw()})
+

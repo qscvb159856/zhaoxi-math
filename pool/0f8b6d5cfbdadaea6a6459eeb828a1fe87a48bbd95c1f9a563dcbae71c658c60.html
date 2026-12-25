@@ -205,7 +205,12 @@
       const k=role(c)
       const accent=k==='main'?p.pen[1]:p[k]
       // Polyhedron edges are emissive tube meshes, not THREE.Line instances.
-      if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
+      const special={edge:p.text,hidden:p.sub,valid:p.pen[1],invalid:p.red,vertex:p.gold,section:p.gold,helper:'#7c3da6',projection:'#00659f',P:p.gold,Q:p.red,selection:p.main}[m.userData?.role]
+      if(special){
+       if(m.emissive){emission.set(m,m.emissive.clone());m.emissive.setHex(0)}
+       m.color.set(special).convertSRGBToLinear()
+      }
+      else if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
        emission.set(m,m.emissive.clone())
        m.emissive.setHex(0)
        m.color.set(c==='#dff4ff'?p.text:c==='#627d9c'?p.sub:p.pen[1])
@@ -352,6 +357,16 @@ html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
 }
 @media(min-width:970px) and (max-width:1100px){.pwa-actions{gap:5px}.pwa-actions .pill{padding-inline:8px;font-size:13px}}
 @media print{html:is([data-theme=paper],[data-theme=sky]),html:is([data-theme=paper],[data-theme=sky]) body{background:white!important}#prints img{print-color-adjust:exact}}
+
+html[data-theme] body #stagewrap,html[data-theme] body #stagewrap #stage{background-image:none!important}
+html[data-theme] #stagewrap .vlabel:not(.solidname){border:1px solid var(--zx-edge,#628c95);border-radius:6px;padding:1px 6px;background:var(--zx-card,#102234);color:var(--zx-text,#edf7ff)}
+html[data-theme] #stagewrap .vlabel.back{border-style:dashed;opacity:.85}
+
+
+#stagewrap .vlabel[data-tip]{z-index:6;font-weight:800}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!important}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
+
 </style><header><nav><button onclick="menu.showModal();list.querySelector('.on').scrollIntoView({block:'center'})">☰　目录</button><strong>正弦定理</strong><small id="part"></small></nav><nav><nav id="pens" aria-label="手写工具"><button id="pencil">画笔</button><div id="colors"></div><button id="rub">橡皮</button><div id="sizes" hidden><button data-size="18">小</button><button data-size="36">中</button><button data-size="64">大</button></div><button id="penOnly" title="仅手写笔和鼠标可书写">仅笔</button><button id="undoInk">撤销</button><button id="wipe" onclick="clearInk()">清笔迹</button><button id="visibilityInk" type="button" title="切换全课笔迹显示，导出时保持一致">隐藏笔迹</button></nav><button id="zoom" onclick="document.body.classList.toggle('big');this.classList.toggle('on');fit()">投影大字</button><button onclick="full()">全屏</button></nav></header>
 <main id="main"><section><div class="bar"><b id="tag"></b><div id="grade" hidden><span id="verdict" role="status"></span><button id="check"></button></div><small id="ref"></small></div><div id="sheet"></div><div id="ink"><canvas id="paper"></canvas></div></section>
 <section><div class="bar"><nav id="switcher"><button id="guide" onclick="modeBoard(false)">内置板书</button><button id="freeBtn" onclick="modeBoard(true)">自由黑板</button><button id="annotate" onclick="modeBoard('note')">自由批注</button></nav><b hidden id="heading"></b><small id="note"></small></div><div id="slate" hidden></div><div id="board"></div><div id="lab"><div id="stage"><canvas id="plot"></canvas></div><div id="cue"></div><div id="read"></div><div id="rulers"></div><div id="tools"></div></div></section><canvas id="overlay"></canvas><i id="nib" hidden></i></main>
@@ -367,6 +382,7 @@ html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
 <script src="lesson.js?v=ex55"></script><script src="zoom.js?v=lock53"></script><script src="pages.js?v=ex55"></script><script>
 rows.push(['碎玻璃 · 补充导入','小明要配一块完全相同的三角形玻璃，带哪一块最省事？#带①#带②#带③#带①②','①只保留一个完整顶角。②没有完整顶角。','③保留了两个角和完整夹边，可以唯一确定三角形。选C。'])
 rows.push(['求角预备 · 补充','2022山大附中3月T3／c=4，a=4\\sqrt2，A=45°，求\\sin C。','由\\frac a{\\sin A}=\\frac c{\\sin C}。','\\sin C=\\frac{c\\sin A}a=\\frac12。','只求正弦值即可。若进一步求角，需排除150°。'])
+rows[43].lessonId='sine-glass';rows[44].lessonId='sine-angle-prep'
 const order=Array.from({length:43},(_,i)=>i+1);order.splice(18,0,45);order.splice(11,0,44)
 const groups={1:'课程导入',4:'空间想象',7:'学习安排',10:'定理与推导',13:'题型一 · 求边',18:'题型二 · 求角',23:'题型三 · 解的个数',28:'间接应用 · 边角互化',36:'间接应用 · 判断形状',42:'课堂小结'}
 const tex=x=>katex.renderToString('\\displaystyle '+x.replaceAll('°','^\\circ'),{output:'html',strict:false,displayMode:false})

@@ -139,7 +139,7 @@ window.zxExperiment=(()=>{
   if(v.t>=steps)v.t=0
   play.textContent='暂停'
   let last=performance.now()
-  function tick(now){v.t=min(steps,v.t+(now-last)/1450);last=now;draw();if(v.t<steps)raf=requestAnimationFrame(tick);else{pause();window.atlas.save()}}
+  function tick(now){if(window.zxBook?.open){last=now;raf=requestAnimationFrame(tick);return}v.t=min(steps,v.t+(now-last)/1450);last=now;draw();if(v.t<steps)raf=requestAnimationFrame(tick);else{pause();window.atlas.save()}}
   raf=requestAnimationFrame(tick)
  }
  function mount(a,old){
@@ -183,7 +183,7 @@ window.zxFilter=(()=>{
  function advance(){
   if(phase===2)return pause()
   bar.children[3].textContent='暂停'
-  timeout=setTimeout(()=>{phase++;draw();advance()},1050)
+  timeout=setTimeout(()=>{if(window.zxBook?.open){advance();return}phase++;draw();advance()},1050)
  }
  function reset(){pause();bar?.remove();bar=null;phase=0}
  function attach(on,fn){

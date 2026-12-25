@@ -52,6 +52,7 @@ function alignBox(){setU(mode<2?0:Math.acos(1/r3)*180/PI)}
 function choose(i){if(!viewLocked()){if(i===2&&mode!==2)yaw=-.72;else if(mode===2&&i!==2)yaw=.51}mode=i;alignBox()}
 function toggle(){touched=true;if(timer){stop();return}last=performance.now();playBtn.textContent='暂停';timer=requestAnimationFrame(tick)}
 function tick(now){
+ if(window.zxBook?.open){last=now;timer=requestAnimationFrame(tick);return}
  elapsed+=(now-last)/1000;last=now
  let t=elapsed
  if(labType==='ell'){let a=[page===4?3.24:4,4,4.5,4*r2,5.8,5.55,2+2*r3,5.35,sqrt(16+8*r2),4,3.24,2*r2,2],i=Math.floor(t/2)%a.length;u=a[i]+(a[(i+1)%a.length]-a[i])*min(1,t%2);if(!viewLocked())yaw+=.003}

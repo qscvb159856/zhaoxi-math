@@ -205,7 +205,12 @@
       const k=role(c)
       const accent=k==='main'?p.pen[1]:p[k]
       // Polyhedron edges are emissive tube meshes, not THREE.Line instances.
-      if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
+      const special={edge:p.text,hidden:p.sub,valid:p.pen[1],invalid:p.red,vertex:p.gold,section:p.gold,helper:'#7c3da6',projection:'#00659f',P:p.gold,Q:p.red,selection:p.main}[m.userData?.role]
+      if(special){
+       if(m.emissive){emission.set(m,m.emissive.clone());m.emissive.setHex(0)}
+       m.color.set(special).convertSRGBToLinear()
+      }
+      else if(m.emissive&&['#dff4ff','#627d9c','#75f4c8'].includes(c)){
        emission.set(m,m.emissive.clone())
        m.emissive.setHex(0)
        m.color.set(c==='#dff4ff'?p.text:c==='#627d9c'?p.sub:p.pen[1])
@@ -400,6 +405,16 @@ html:is([data-theme=paper],[data-theme=sky]) #lens output{color:var(--zx-text)}
 }
 @media(min-width:970px) and (max-width:1100px){.pwa-actions{gap:5px}.pwa-actions .pill{padding-inline:8px;font-size:13px}}
 @media print{html:is([data-theme=paper],[data-theme=sky]),html:is([data-theme=paper],[data-theme=sky]) body{background:white!important}#prints img{print-color-adjust:exact}}
+
+html[data-theme] body #stagewrap,html[data-theme] body #stagewrap #stage{background-image:none!important}
+html[data-theme] #stagewrap .vlabel:not(.solidname){border:1px solid var(--zx-edge,#628c95);border-radius:6px;padding:1px 6px;background:var(--zx-card,#102234);color:var(--zx-text,#edf7ff)}
+html[data-theme] #stagewrap .vlabel.back{border-style:dashed;opacity:.85}
+
+
+#stagewrap .vlabel[data-tip]{z-index:6;font-weight:800}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=P]{color:var(--zx-gold)!important}
+html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!important}
+
 </style><header><strong><b>△</b> 三角形多解问题</strong><nav><button>01　唯一解</button><button>02　逐项判断</button><button>03　两解条件</button></nav><div class=row><button id=zoom>投影大字</button><button id=screen>全屏</button></div></header>
 <main id="main"><section><article><div id=source></div><div id=stem></div><div id=opts></div><div id=board></div></article></section>
 <section id=stage><div class=row id=top><b id=mode></b><span id=count></span></div><svg viewBox="0 0 700 475" id=fig></svg><div id=live></div><div id=control><div class=row><b id=value></b><input type=range aria-label="调整边长" step="any" id=slider></div><div class=row id=presets></div></div></section><canvas id="overlay"></canvas><div hidden id="nib"></div></main>

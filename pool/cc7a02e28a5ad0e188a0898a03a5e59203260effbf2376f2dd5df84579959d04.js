@@ -264,9 +264,9 @@ function makePDF(images){
  push('%PDF-1.4\n%âãÏÓ\n')
  obj(1,'<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
  obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>\nendobj\n')
- images.forEach(({w,h,blob},i)=>{
-  const id=3+i*3,H=Math.round(1000*h/w),cmd='q\n1000 0 0 '+H+' 0 0 cm\n/P Do\nQ\n'
-  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1000 '+H+'] /Resources << /XObject << /P '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>\nendobj\n')
+ images.forEach(({w,h,blob,a4},i)=>{
+  const id=3+i*3,W=a4?595.276:1000,H=a4?841.89:Math.round(1000*h/w),cmd='q\n'+W+' 0 0 '+H+' 0 0 cm\n/P Do\nQ\n'
+  obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /P '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>\nendobj\n')
   obj(id+1,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'endstream\nendobj\n')
   obj(id+2,'<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width '+w+' /Height '+h+' /Filter /DCTDecode /Length '+blob.size+' >>\nstream\n')
   push(blob);push('\nendstream\nendobj\n')

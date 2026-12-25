@@ -33,3 +33,9 @@ details{border:1px solid var(--zx-edge,#36536c);padding:.35em .65em;border-radiu
 @media(max-width:1100px){#main .bar #note{display:none} #main .bar{gap:.2em} #switcher button{font-size:14px} #main #tools{gap:.35em;padding:.4em}}
 @media(max-width:940px){#switcher button{padding:.36em .35em;font-size:13px} #main .bar:has(#grade:not([hidden])) #tag{display:none}}
 @media(max-height:650px){#main .lab #sheet,#main.lab #sheet{max-height:74%}#main.lab #board{flex-basis:24%}}
+
+#stage{overflow:hidden}
+#stage .geo,#read .katex{white-space:nowrap;pointer-events:none}
+#stage .geo .katex{font-size:1em}
+@media print{.katex{break-inside:avoid}.katex .hide-tail{overflow:hidden}.frac-line{border-bottom-width:1px!important}}
+

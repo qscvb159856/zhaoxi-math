@@ -1,0 +1,794 @@
+// Path2D cannot be stored directly by IndexedDB.
+window.zxPath=class{
+ constructor(d){this.d=d;this.ops=[]}
+ moveTo(...args){this.ops.push(['moveTo',args])}
+ lineTo(...args){this.ops.push(['lineTo',args])}
+ rect(...args){this.ops.push(['rect',args])}
+ arc(...args){this.ops.push(['arc',args])}
+ static build({d,ops}){const p=d?new Path2D(d):new Path2D();for(const [fn,args] of ops)p[fn](...args);return p}
+}
+// One history per question and mode. Each stroke owns clipped regions.
+window.zxAtlas=function({main,overlay,finishInk,repaint,describe,readView,applyView,paint}){
+ const data=window.zxInk,$=s=>document.querySelector(s),prefix='atlas2/',views='views2/'
+ let active,busy=false,seq=Date.now(),undoClear,live,timer,exporting=false
+ const key=()=>active?active.base+'|'+active.branch:''
+ const list=(id=active?.base)=>data.get(id)||[]
+ const visible=(v,a=active)=>v.part==='left'||v.branch===a.branch
+ const has=a=>list(a.base).some(v=>visible(v,a)&&!v.erase)
+ function bounds(){
+  const r=overlay.getBoundingClientRect(),b=$('#stagewrap,#lab:not([hidden]),#stage')||main.querySelectorAll('section')[1]
+  const x=(b?.getBoundingClientRect().left-r.left)/r.width
+  const block=$('.steps-card,#board')
+  const notes=block?.getBoundingClientRect()
+  const split=x>.08&&x<.99?x:.5
+  const cut=notes?.height&&notes.left<r.left+r.width*split?Math.max(0,Math.min(1,(notes.top-r.top)/r.height)):1
+  return {split,cut}
+ }
+ function regions(a){
+  if(a.mode==='black')return [['board',0,0,1,1]]
+  return [['left',0,0,a.split,a.cut],['notes',0,a.cut,a.split,1],['right',a.split,0,1,1]]
+ }
+ function commit(s){
+  if(!active||!s?.p.length)return
+  const {el,...body}=s,id=++seq,items=list()
+  // A diagonal may cross two regions without ever touching the third one.
+  const points=s.p.map(([x,y])=>[x/s.w,y/s.h])
+  const crosses=(x,y,X,Y)=>points.some(([a,b],i)=>{
+   const [c,d]=points[i-1]||[a,b]
+   let lo=0,hi=1
+   for(const [start,delta,min,max] of [[a,c-a,x,X],[b,d-b,y,Y]]){
+    if(!delta){if(start<min||start>max)return false;continue}
+    const t=(min-start)/delta,u=(max-start)/delta
+    lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u))
+   }
+   return lo<=hi
+  })
+  for(const [part,x,y,X,Y] of regions({...active,...bounds()})){
+   if(!crosses(x,y,X,Y))continue
+   items.push({...body,id,part,clip:[x,y,X-x,Y-y],branch:active.branch})
+  }
+  data.set(active.base,items);undoClear=null;save()
+  if(!cache.has(key()))snapshot()
+ }
+ function render(){
+  if(!active)return
+  for(const s of list())if(visible(s)&&s.p)paint(s)
+ }
+ function persist(){
+  if(!active||busy)return
+  data.set(views+key(),{...active,...bounds(),view:readView()})
+  window.zxSave()
+ }
+ function save(){persist();repaint();schedule()}
+ function schedule(){clearTimeout(timer);timer=setTimeout(()=>{persist();snapshot()},300)}
+ function sync(restore=true){
+  if(busy)return
+  const a=describe()
+  if(!a)return
+  a.base=prefix+a.page+'/'+a.mode
+  if(a.mode==='black')a.branch='黑板'
+  if(active?.base===a.base&&active.branch===a.branch){Object.assign(active,a);return}
+  busy=true
+  try{
+   finishInk();active={...a,...bounds()}
+   const old=data.get(views+key())
+   if(restore&&old&&a.mode!=='black')applyView(old.view)
+   window.zxExperiment?.mount(active,old?.view?.lab)
+   window.zxRestore?.();repaint()
+  }finally{busy=false}
+ }
+ function marks(){return list().filter(v=>visible(v)&&v.text!==undefined)}
+ function setMarks(items){
+  const kept=list().filter(v=>!visible(v)||v.text===undefined)
+  for(const item of items)if(!item.part)Object.assign(item,{id:++seq,part:item.fixed?'left':'notes',branch:active.branch})
+  data.set(active.base,kept.concat(items));undoClear=null;save()
+  queueMicrotask(()=>snapshot())
+ }
+ function undo(){
+  finishInk()
+  if(undoClear?.key===key()){
+   for(const [k,v] of undoClear.entries)data.set(k,v)
+   undoClear=null
+  }else{
+   const last=list().filter(visibleItem=>visible(visibleItem)).sort((a,b)=>b.id-a.id)[0]
+   if(!last)return
+   data.set(active.base,list().filter(v=>!visible(v)||(last.group?v.group!==last.group:v.id!==last.id)))
+  }
+  window.zxRestore();save()
+ }
+ function clear(all){
+  finishInk()
+  if(!confirm(all?'清除本题所有模式和选项的批注？':'清除当前图批注？其他选项及共享题干保留。'))return
+  if(all&&!confirm('再次确认清除整题？可立即撤销。'))return
+  const entries=all?[...data].filter(([k])=>String(k).startsWith(prefix+active.page+'/')):[[active.base,list()]]
+  undoClear={key:key(),entries}
+  for(const [k,v] of entries)data.set(k,all?[]:v.filter(i=>!visible(i)||i.part==='left'))
+  window.zxRestore();save()
+ }
+ function legacy(){
+  const old=data.get(active.legacy)
+  if(!old&&!data.has('highlight:'+active.legacy))return alert('本页当前模式没有旧批注')
+  if(!confirm('将旧版整屏批注复制到当前图？原件保留。'))return
+  const v=list(),id=++seq
+  for(const s of (old||[]).slice((old||[]).findLastIndex(s=>s.clear)+1))v.push({...s,id,part:'legacy',branch:active.branch})
+  for(const s of data.get('highlight:'+active.legacy)||[])v.push({...s,id,part:'notes',branch:active.branch})
+  data.set(active.base,v);window.zxRestore();save()
+ }
+ function bind(){
+  if(!$('#prints')){
+   const target=document.createElement('div')
+   target.id='prints';document.body.append(target)
+  }
+  $('#wipe').textContent='清当前图';$('#wipe').onclick=()=>clear(false)
+  for(const [title,fn] of [['清整题',()=>clear(true)],['找回旧墨',legacy]]){
+   const b=document.createElement('button');b.textContent=title;b.onclick=fn;$('#zxTray').append(b)
+  }
+  $('#undoInk').onclick=undo
+  $('#exportBtn').onclick=openPDF
+  sync()
+ }
+ if(document.readyState==='complete')setTimeout(bind,0)
+ else addEventListener('load',()=>setTimeout(bind,0))
+ for(const ev of ['click','keydown','input'])document.addEventListener(ev,e=>{
+  if(e.target.closest?.('#zxNotes,#zxNotebook,.atlasPDF,#exportBtn,.zxTheme'))return
+  persist()
+  if(ev!=='input'&&hasVisible()&&!e.target.closest?.('#pens,#overlay,#paper,#slate,#gl,#plot,.zxDemo canvas'))snapshot()
+  setTimeout(()=>{sync();schedule()},0)
+ },true)
+ function hasVisible(){return !!active&&has(active)}
+ document.addEventListener('pointerup',e=>{if(!e.target.closest?.('#zxNotebook,.atlasPDF,#pens,#exportBtn'))schedule()},true)
+ addEventListener('pagehide',()=>{finishInk();persist();window.zxFlush()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){finishInk();persist();window.zxFlush()}})
+ zxTheme.listen(()=>{repaint()})
+ const cache=new Map()
+ const db=new Promise(resolve=>{
+  let req
+  try{req=indexedDB.open(window.zxPrefix+'frames',1)}catch{return resolve(null)}
+  req.onupgradeneeded=()=>req.result.createObjectStore('shots')
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null)
+ })
+ async function snapshot(force=false){
+  if(exporting&&!force)return
+  if(!live||!active||!force&&!has(active))return
+  const id=key()
+  let frame
+  zxMedia.recording=true
+  try{frame=live.capture()}finally{zxMedia.recording=false}
+  if(!frame?.ops)return
+  const canvas=window.zxExperiment?.image()
+  if(canvas){
+   const r=canvas.getBoundingClientRect(),s=Math.min(r.width/640,r.height/460)
+   const panel=canvas.parentElement.getBoundingClientRect()
+   frame.ops.push([false,'box',[panel.x,panel.y,panel.width,panel.height,'#0c1928',0]])
+   frame.ops.push([false,'image',[canvas.zxImages(),r.x+(r.width-640*s)/2,r.y+(r.height-460*s)/2,640*s,460*s]])
+  }
+  const title=active.tri?'第 '+active.number+' 题':($('#ltitle,#sheet h2')?.innerText||'').trim().slice(0,25)
+  frame.panels=frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
+  frame.ops=frame.ops.filter(o=>o[1]!=="handwriting")
+  const item={theme:zxTheme.id,...active,...bounds(),frame,title}
+  cache.set(id,item)
+  data.set('latest/'+active.base,active.branch);window.zxSave()
+  if(has(active)){
+   const store=await db
+   if(store){
+    const tx=store.transaction('shots','readwrite')
+    const shots=tx.objectStore('shots')
+    const prior=shots.get(id)
+    prior.onsuccess=()=>{
+     if(prior.result&&!prior.result.theme)shots.put(prior.result,'legacy-original/'+id)
+     shots.put(item,id)
+    }
+    tx.onabort=()=>parent.postMessage({type:'storage',id:location.pathname.split('/lesson/')[1].split('/')[0]},location.origin)
+    tx.oncomplete=()=>{if(cache.size>12&&cache.get(id)===item)cache.delete(id)}
+   }
+  }
+  return item
+ }
+ async function get(id){
+  if(cache.has(id))return cache.get(id)
+  const store=await db
+  if(store)return new Promise(resolve=>{
+   const r=store.transaction('shots').objectStore('shots').get(id)
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve()
+  })
+ }
+ function pages(scope){
+  if(scope==='one')return [active]
+  const result=[]
+  for(const [k,items] of data){
+   if(!String(k).startsWith(prefix)||scope==='question'&&!k.startsWith(prefix+active.page+'/'))continue
+   const branches=new Set(items.filter(i=>!i.erase&&i.part!=='left').map(i=>i.branch))
+   if(!branches.size&&items.some(i=>!i.erase))branches.add(k===active.base?active.branch:data.get('latest/'+k)||items.find(i=>!i.erase).branch)
+   for(const branch of branches){
+    const v=data.get(views+k+'|'+branch)
+    result.push(v||{base:k,branch,number:k.split("/")[1]})
+   }
+  }
+  return result.sort((a,b)=>a.number-b.number)
+ }
+ async function sheet(a,include=true){
+  const shot=await get(a.base+'|'+a.branch)
+  if(!shot)throw Error('请重新打开第'+a.number+'页 '+a.branch)
+  async function compose(item){
+   const frame=zxMedia.frame(item.frame,item.theme||'dark')
+   // A restored branch can reference fonts absent from the currently mounted page.
+   const fonts=new Map()
+   for(const [,op,args] of frame.ops){
+    if(op!=='text')continue
+    const [text,font]=args
+    if(/KaTeX_/i.test(font))fonts.set(font,(fonts.get(font)||'')+text)
+   }
+   await Promise.all([...fonts].map(([font,text])=>document.fonts.load(font,text)))
+   const ink=document.createElement('canvas')
+   ink.width=Math.round(frame.W*2);ink.height=Math.round(frame.H*2)
+   for(const v of list(a.base))if(v.p&&visible(v,a))paint(v,ink.getContext('2d'))
+   const panels=frame.panels||item.frame.ops.find(o=>o[1]==='handwriting')?.[2][6]||[]
+   frame.ops.push([false,'handwriting',[ink.toDataURL(),frame.left,frame.top,frame.W,frame.H,false,panels]])
+   return live.composite(frame,include)
+  }
+  const base=await compose(shot)
+  const c=document.createElement('canvas'),g=c.getContext('2d'),w=c.width=base.w,h=base.h
+  c.height=h+64;g.fillStyle=zxTheme.p.page;g.fillRect(0,0,w,h+64)
+  const image=async b=>{const img=new Image();img.src=URL.createObjectURL(b);await img.decode();URL.revokeObjectURL(img.src);return img}
+  g.drawImage(await image(base.blob),0,64)
+  const latest=data.get('latest/'+a.base)
+  if(latest&&latest!==a.branch&&a.mode!=='black'){
+   const left=await get(a.base+'|'+latest)
+   if(left){
+    const pic=await compose(left)
+    g.drawImage(await image(pic.blob),0,0,pic.w*left.split,pic.h*left.cut,0,64,w*shot.split,h*shot.cut)
+   }
+  }
+  g.fillStyle=zxTheme.p.gold;g.font='bold 32px sans-serif'
+  g.fillText('第 '+a.number+' 页   ·   '+a.branch+'   '+({guide:'讲解',note:'批注',black:'自由黑板'}[a.mode]||'')+'   '+(shot.title||''),28,44,w-56)
+  return {w,h:c.height,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.94))}
+ }
+ async function openPDF(){
+  if(exporting)return
+  finishInk();sync();persist();clearTimeout(timer);exporting=true
+  try{
+   main.getBoundingClientRect()
+   await document.fonts.ready
+   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+   await Promise.all([...main.querySelectorAll('img')].filter(img=>img.clientWidth).map(img=>img.decode()))
+   if(!await snapshot(true))throw Error('未取得当前图')
+  }catch(e){exporting=false;console.error(e);alert('图片未就绪，请重试');return}
+  const dlg=document.createElement('dialog');dlg.className='atlasPDF'
+  dlg.innerHTML='<h3>导出'+zxTheme.p.name+' PDF</h3><select>'+['当前图','本题全部已批注图','本课全部标注页'].map((s,i)=>{
+   const v=['one','question','course'][i],n=pages(v).length
+   return '<option value="'+v+'" '+(!n?'disabled':'')+'>'+s+' · '+n+' 页</option>'
+  }).join('')+'</select><p></p><button>取消</button> <button>生成 PDF</button> <a hidden>下载</a>'
+  window.zxBook?.exports(dlg)
+  document.body.append(dlg);dlg.showModal()
+  dlg.onclose=()=>{exporting=false;if(link.href)URL.revokeObjectURL(link.href);dlg.remove()}
+  const [cancel,ok]=dlg.querySelectorAll('button'),link=dlg.querySelector('a'),status=dlg.querySelector('p')
+  cancel.onclick=()=>dlg.close()
+  const theme=zxTheme.id,scope=dlg.querySelector('select')
+  function checkTheme(){
+   if(theme!==zxTheme.id)throw Error('主题已更改，请重新打开导出窗口')
+  }
+  async function validate(){
+   checkTheme()
+   const all=pages(scope.value)
+   for(const a of all){
+    const latest=data.get('latest/'+a.base)
+    for(const branch of new Set([a.branch,latest||a.branch])){
+     const shot=await get(a.base+'|'+branch)
+     if(!shot)throw Error('缺少快照，请重开第'+a.number+'页 '+branch)
+     if(!shot.theme&&zxTheme.light&&shot.frame.ops.some(([,k,v])=>k==='image'&&typeof v[0]==='string'&&v[0].startsWith('data:image/png')&&!v[5]))
+      throw Error('第'+a.number+'页 '+branch+' 有旧版位图，原件保留。请用深海夜蓝导出或重新打开该图后再导出。')
+    }
+   }
+   return all
+  }
+  scope.onchange=()=>{status.textContent='';validate().catch(e=>status.textContent=e.message)}
+  scope.onchange()
+  const steps=document.createElement('input');steps.type='checkbox';steps.checked=true
+  if(!active.tri){
+   const label=document.createElement('label');label.style.display='block';label.style.marginTop='12px'
+   label.append(steps,' 包含已展开的讲解');status.before(label)
+  }
+  if($('#prints')){
+   const print=document.createElement('button');print.textContent='备用打印'
+   dlg.append(print)
+   print.onclick=async()=>{
+    print.disabled=true
+    try{
+     const target=$('#prints')
+     for(const img of target.querySelectorAll('img'))URL.revokeObjectURL(img.src)
+     target.replaceChildren()
+     for(const a of await validate()){
+      const pic=new Image();pic.src=URL.createObjectURL((await sheet(a,steps.checked)).blob);target.append(pic);await pic.decode()
+     }
+     checkTheme();dlg.close();window.print()
+    }catch(e){status.textContent=e.message}finally{print.disabled=false}
+   }
+  }
+  ok.onclick=async()=>{
+   ok.disabled=true
+   try{
+    const imgs=[],all=await validate()
+    for(const a of all){status.textContent='合成 '+(imgs.length+1)+' / '+all.length;imgs.push(await sheet(a,steps.checked))}
+    checkTheme();link.href=URL.createObjectURL(live.makePDF(imgs));link.download=document.title+'-课堂板书.pdf';link.hidden=false;link.click()
+    status.textContent='已生成 '+imgs.length+' 页'
+   }catch(e){status.textContent=e.message;console.error(e)}finally{ok.disabled=false}
+  }
+ }
+ return {describe,readView,applyView,pages,sheet,makeBookPDF:images=>live.makePDF(images),
+  pause(){finishInk();sync();persist();return snapshot(true)},sync,commit,render,marks,setMarks,persist,save,undo,has:()=>active&&has(active),canUndo:()=>!!active&&(undoClear?.key===key()||list().some(v=>visible(v))),pdf:v=>live=v,snapshot}
+}
+
+;(function installBook(course){
+const $=s=>document.querySelector(s),W=1024,block=512,uid=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random()
+const session=uid(),solid=course==='poly'||course==='rev',tri=course==='tri'
+let db,broken=false,loaded=false,queue=Promise.resolve(),rev=0,book={links:[],x:0,y:0,z:1,only:false,grid:true},strokes=[],index=new Map()
+let panel,root,board,button,ctx,tool='pen',slot=0,source,active,scale,redraw,space=false,palm=0,saveTimer
+const get=s=>root.querySelector(s),clamp=(a,b,c)=>Math.max(b,Math.min(a,c))
+const open=()=>!!panel?.open
+const status=s=>{get('output').textContent=broken?'仅暂存 · 请下载备份':s}
+function fail(e){
+ broken=true;console.warn('笔记未保存',e)
+ status('仅暂存 · 请下载备份');get('output').style.color='var(--zx-red,#ff8296)'
+}
+function addIndex(s,map=index){
+ for(let i=Math.floor(s.lo/block);i<=Math.floor(s.hi/block);i++){
+  if(!map.has(i))map.set(i,[])
+  map.get(i).push(s)
+ }
+}
+function rebuild(){index.clear();for(const s of strokes)addIndex(s)}
+function range(map,a,b){
+ const seen=new Set()
+ for(let i=Math.floor(a/block);i<=Math.floor(b/block);i++)
+  for(const s of map.get(i)||[])if(s.lo<=b&&s.hi>=a)seen.add(s)
+ return [...seen].sort((a,b)=>a.seq-b.seq)
+}
+const complete=tx=>new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('版本冲突'))})
+async function load(){
+ if(loaded)return
+ status('正在读取')
+ try{
+  db=await new Promise((resolve,reject)=>{
+   const req=indexedDB.open(window.zxPrefix+'notebooks',1)
+   req.onupgradeneeded=()=>{for(const k of ['meta','strokes','journal','checkpoints'])req.result.createObjectStore(k)}
+   req.onsuccess=()=>resolve(req.result);req.onerror=req.onblocked=()=>reject(Error('无法打开笔记库'))
+  })
+  db.onversionchange=()=>{db.close();fail(Error('版本已更改'))}
+  const tx=db.transaction(['meta','strokes','journal','checkpoints']),meta=tx.objectStore('meta').get(course),all=tx.objectStore('strokes').getAll(),logs=tx.objectStore('journal').getAll()
+  const checkpoints=tx.objectStore('checkpoints').getAll()
+  await complete(tx)
+  if(meta.result){
+   if(meta.result.version!==1)throw Error('笔记格式需要升级')
+   book=meta.result;rev=book.rev
+  }
+  strokes=all.result.sort((a,b)=>a.seq-b.seq);rebuild()
+  loaded=true;status('已保存')
+  for(const checkpoint of checkpoints.result){
+   if(!checkpoint.conflict||!confirm('发现其他窗口的冲突副本，下载备份另存？'))continue
+   await backup(checkpoint.book,checkpoint.strokes)
+  }
+  for(const s of logs.result)if(Date.now()-s.time>60000&&!strokes.some(t=>t.id===s.id)&&confirm('检测到中断的书写，恢复这一笔？'))append(s)
+ }catch(e){fail(e)}
+ loaded=true
+}
+function save(add,remove,replace=false){
+ if(!loaded||broken)return queue
+ clearTimeout(saveTimer)
+ status('保存中…')
+ const next=structuredClone({...book,writer:session,rev:++rev,version:1}),list=replace?strokes.slice():null
+ queue=queue.then(async()=>{
+  if(broken)return
+  let conflict=false
+  const tx=db.transaction(['meta','strokes','journal','checkpoints'],'readwrite'),meta=tx.objectStore('meta'),store=tx.objectStore('strokes'),check=meta.get(course)
+  check.onsuccess=()=>{
+   if((check.result?.rev||0)!==next.rev-1){
+    conflict=true
+    tx.objectStore('checkpoints').put({conflict:true,book,strokes},'conflict:'+session)
+    return
+   }
+   if(list){store.clear();for(const s of list)store.put(s,s.id)}
+   if(remove)store.delete(remove.id)
+   if(add){store.put(add,add.id);tx.objectStore('journal').delete(add.id)}
+   meta.put(next,course)
+   if(next.rev%32===0)tx.objectStore('checkpoints').put(next,course)
+  }
+  await complete(tx)
+  if(conflict)throw Error('其他窗口已写入，已保留冲突副本')
+  if(rev===next.rev)status('已保存')
+ }).catch(fail)
+ return queue
+}
+// Each operation owns its original path. Erasing is an ordered alpha mask.
+function append(s){
+ s.seq=(strokes.at(-1)?.seq||0)+1
+ strokes.push(s);addIndex(s);save(s)
+}
+function scrollSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),300)}
+function ink(g,s,p){
+ const a=s.points
+ if(!a.length)return
+ g.globalCompositeOperation=s.tool==='erase'?'destination-out':'source-over'
+ g.globalAlpha=s.tool==='marker'&&p===zxPalette.themes.dark ? .39:1
+ g.strokeStyle=g.fillStyle=s.tool==='marker'?p.marker:p.pen[s.slot]
+ g.lineWidth=s.width;g.lineCap=g.lineJoin='round'
+ g.beginPath()
+ if(a.length===1){g.arc(a[0][0],a[0][1],s.width/2,0,Math.PI*2);g.fill()}
+ else{g.moveTo(...a[0].slice(0,2));for(let j=1;j<a.length;j++)g.lineTo(a[j][0],a[j][1]);g.stroke()}
+ g.globalAlpha=1;g.globalCompositeOperation='source-over'
+}
+function paper(g,p,x,y,w,h,grid){
+ g.save();g.globalCompositeOperation='destination-over'
+ if(grid){
+  g.strokeStyle=p.grid||'#203447';g.lineWidth=.8;g.beginPath()
+  for(let i=Math.ceil(x/32)*32;i<=x+w;i+=32){g.moveTo(i,y);g.lineTo(i,y+h)}
+  for(let i=Math.ceil(y/32)*32;i<=y+h;i+=32){g.moveTo(x,i);g.lineTo(x+w,i)}
+  g.stroke()
+ }
+ g.fillStyle=p.page;g.fillRect(x,y,w,h);g.restore()
+}
+function paint(){
+ redraw=0;if(!open())return
+ const w=board.clientWidth,h=board.clientHeight,d=Math.min(3,devicePixelRatio),{x,y,z}=book
+ scale=w/W*z
+ if(!scale)return
+ if(board.width!==Math.round(w*d)||board.height!==Math.round(h*d)){board.width=Math.round(w*d);board.height=Math.round(h*d)}
+ ctx.resetTransform();ctx.clearRect(0,0,board.width,board.height)
+ ctx.scale(d*scale,d*scale);ctx.translate(-x,-y)
+ for(const s of range(index,y,y+h/scale))ink(ctx,s,zxTheme.p)
+ if(active)ink(ctx,active,zxTheme.p)
+ paper(ctx,zxTheme.p,x,y,w/scale,h/scale,book.grid)
+ get('#pos').textContent=Math.round(z*100)+'% · '+Math.round(y)
+ get('#undo').disabled=!strokes.length
+}
+function refresh(){if(!redraw)redraw=requestAnimationFrame(paint)}
+function move(x,y,z=book.z){
+ book.z=z;book.x=clamp(x,0,W-W/z);book.y=Math.max(0,y)
+ scale=board.clientWidth/W*z
+ refresh();scrollSave()
+}
+const fingers=new Map()
+function finish(discard=false){
+ if(active){
+  if(!discard)append(active)
+  else if(db&&!broken)db.transaction('journal','readwrite').objectStore('journal').delete(active.id)
+  if(active.kind==='pen')palm=performance.now()+320
+  active=null;refresh()
+ }
+}
+function reset(){finish();for(const id of fingers.keys())if(board.hasPointerCapture(id))board.releasePointerCapture(id);fingers.clear();space=false}
+function point(e){
+ const r=board.getBoundingClientRect()
+ return [e.clientX-r.x,e.clientY-r.y]
+}
+function sample(e){
+ const [x,y]=point(e),v=[x/scale+book.x,y/scale+book.y,e.pressure,e.timeStamp],s=active,last=s.points.at(-1)
+ if(last&&Math.hypot(last[0]-v[0],last[1]-v[1])<.15)return
+ s.points.push(v);s.lo=Math.min(s.lo,v[1]-s.width/2-2);s.hi=Math.max(s.hi,v[1]+s.width/2+2)
+ if(s.points.length%128===0&&db&&!broken){
+  try{const tx=db.transaction('journal','readwrite');tx.objectStore('journal').put(s,s.id);complete(tx).catch(fail)}catch(e){fail(e)}
+ }
+}
+function gesture(){
+ const [a,b=a]=fingers.values()
+ return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))]
+}
+function input(){
+ board.onpointerdown=e=>{
+  board.focus({preventScroll:true})
+  if(!loaded||e.button>1||!scale)return
+  const kind=e.pointerType,id=e.pointerId
+  if(kind==='touch'&&(performance.now()<palm||active?.kind==='pen'))return
+  if(kind==='pen'){finish(active?.kind==='touch'&&performance.now()-active.start<180);fingers.clear()}
+  board.setPointerCapture(id);fingers.set(id,point(e))
+  if(fingers.size>1){finish(active?.kind==='touch'&&performance.now()-active.start<180);return}
+  if(space||e.button===1||tool==='hand'||book.only&&kind!=='pen')return
+  active={id:uid(),pointer:id,kind,tool,slot,width:tool==='pen'?3:tool==='marker'?24:32,lo:Infinity,hi:-Infinity,start:performance.now(),time:Date.now(),points:[]}
+  sample(e);refresh()
+ }
+ board.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return
+  const [x,y,d]=gesture();fingers.set(e.pointerId,point(e))
+  if(active){
+   const samples=e.getCoalescedEvents?.()
+   for(const t of samples?.length?samples:[e])sample(t)
+   refresh()
+  }else{
+   const [a,b,r]=gesture(),z=clamp(book.z*r/d,1,4),next=scale*z/book.z
+   move(book.x+x/scale-a/next,book.y+y/scale-b/next,z)
+  }
+ }
+ board.onpointerup=board.onpointercancel=board.onlostpointercapture=e=>{
+  if(!fingers.delete(e.pointerId))return
+  if(active?.pointer===e.pointerId){if(e.type==='pointerup')sample(e);finish(e.type==='pointercancel'&&active.kind==='touch'&&active.points.length===1)}
+ }
+ board.onwheel=e=>{
+  e.preventDefault();if(active)return
+  const [x,y]=point(e),z=clamp(book.z*Math.exp(-e.deltaY*.002),1,4),f=(1-book.z/z)/scale
+  if(e.ctrlKey)move(book.x+x*f,book.y+y*f,z)
+  else move(book.x+e.deltaX/scale,book.y+e.deltaY*(e.deltaMode?20:1)/scale)
+ }
+}
+
+
+const px=8,margin=12*px,factor=186*px/W,H=253*px
+// All cuts are integer device rows in a single document raster.
+function paginate(map,p){
+ const bands=[]
+ for(const i of [...map.keys()].sort((a,b)=>a-b)){
+  const a=i*block,b=a+block,items=map.get(i)
+  if(b<=0)continue
+  if(items.some(s=>s.tool==='erase')){
+   const c=document.createElement('canvas');c.width=W;c.height=block
+   const g=c.getContext('2d',{willReadFrequently:true});g.translate(0,-a)
+   for(const s of items)ink(g,s,p)
+   const data=new Uint32Array(g.getImageData(0,0,W,block).data.buffer)
+   let start=-1
+   for(let y=0;y<=block;y++){
+    const on=y<block&&data.subarray(y*W,(y+1)*W).some(v=>v)
+    if(on&&start<0)start=y
+    if(!on&&start>=0){bands.push([a+start-2,a+y+2]);start=-1}
+   }
+   c.width=0
+  }else for(const s of items)bands.push([Math.max(a,s.lo),Math.min(b,s.hi)])
+ }
+ const merged=[]
+ for(const [l,r] of bands.sort((a,b)=>a[0]-b[0])){
+  const prev=merged.at(-1),lo=Math.floor(l*factor),hi=Math.ceil(r*factor)
+  if(prev&&prev[1]>=lo)prev[1]=Math.max(hi,prev[1])
+  else merged.push([lo,hi])
+ }
+ const end=merged.at(-1)?.[1]||0,pages=[]
+ let j=0
+ for(let y=0;y<end;){
+  let cut=Math.min(y+H,end)
+  if(cut<end){
+   let left=y+Math.ceil(.85*H),best=0
+   while(j<merged.length&&merged[j][1]<left)j++
+   for(let i=j;i<merged.length&&merged[i][0]<cut;i++){
+    const [a,b]=merged[i]
+    if(a-left>=8)best=Math.floor((left+a)/2)
+    left=Math.max(left,b)
+   }
+   if(left>cut&&best)cut=best
+  }
+  pages.push([y,cut]);y=cut
+ }
+ return pages
+}
+async function pageImage(snapshot,i,number,total){
+ const {map,p,links,grid,pages}=snapshot,[a,b]=pages[i]
+ const c=document.createElement('canvas'),g=c.getContext('2d'),w=c.width=210*px,h=c.height=297*px
+ g.save();g.translate(margin,margin+10*px);g.beginPath();g.rect(0,0,W*factor,b-a);g.clip()
+ g.translate(0,-a);g.scale(factor,factor)
+ for(const s of range(map,a/factor,b/factor))ink(g,s,p)
+ paper(g,p,0,a/factor,W,(b-a)/factor,grid);g.restore()
+ paper(g,p,0,0,w,h,false)
+ g.fillStyle=p.text||p.pen[3];g.font='bold 32px sans-serif'
+ const refs=links.filter(l=>l.y*factor>=a&&l.y*factor<b)
+ if(!refs.length){const prior=links.filter(l=>l.y*factor<a).sort((a,b)=>b.y-a.y)[0];if(prior)refs.push(prior)}
+ g.fillText(document.title+' · 课堂笔记',margin,margin+34,w-2*margin)
+ g.font='26px sans-serif'
+ g.fillText(refs.map(l=>'第 '+l.number+' 页 '+l.branch).join(' / '),margin,h-margin-4,w-2*margin-230)
+ g.textAlign='right';g.fillText(number+' / '+total,w-margin,h-margin-4)
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.94));c.width=0
+ if(!blob)throw Error('内存不足，请重试')
+ return {w,h,blob,a4:true}
+}
+const urls=[]
+function clearLinks(){get('#results').replaceChildren();while(urls.length)URL.revokeObjectURL(urls.pop())}
+function download(blob,name,host){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);urls.push(a.href)
+ a.textContent=name;a.download=name;host.append(a);a.click()
+}
+async function output(mixed,print=false){
+ reset()
+ await queue
+ const map=new Map();for(const s of strokes)addIndex(s,map)
+ const p=zxTheme.p,snapshot={map,p,links:book.links.slice(),grid:book.grid,pages:paginate(map,p)}
+ const sheets=mixed?atlas.pages('course'):[],total=sheets.length+snapshot.pages.length
+ if(!total){status('没有可导出的笔迹');return}
+ const box=get('#results');clearLinks()
+ const cancel=get('#cancel');cancel.hidden=false;cancel.onclick=()=>cancel.hidden=true
+ get('#actions').disabled=true;get('nav').querySelectorAll('button:not(#cancel),select,input').forEach(el=>el.disabled=true);board.style.pointerEvents='none'
+ try{
+  for(let start=0;start<total;start+=32){
+   const imgs=[]
+   for(let j=start;j<Math.min(total,start+32);j++){
+    if(cancel.hidden||!open())return
+    if(p!==zxTheme.p)throw Error('主题已变化，请重试')
+    status('合成 '+(j+1)+' / '+total)
+    imgs.push(j<sheets.length?await atlas.sheet(sheets[j]):await pageImage(snapshot,j-sheets.length,j+1,total))
+   }
+   if(print){
+    const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-200vw;width:210mm;height:297mm';root.append(f)
+    const doc=f.contentDocument
+    doc.head.innerHTML='<style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:296.9mm;object-fit:contain;break-after:page}img:last-child{break-after:auto}@page slide{size:A4 landscape;margin:0}img.slide{page:slide;width:297mm;height:209.9mm}</style>'
+    for(const img of imgs){
+     const el=doc.createElement('img');if(!img.a4)el.className='slide';el.src=URL.createObjectURL(img.blob);urls.push(el.src);doc.body.append(el);await el.decode()
+    }
+    f.contentWindow.onafterprint=()=>setTimeout(()=>f.remove(),100)
+    f.contentWindow.print()
+   }else download(atlas.makeBookPDF(imgs),(mixed?'有迹讲义及笔记':'课堂笔记')+'-'+(start+1)+'至'+(start+imgs.length)+'.pdf',box)
+  }
+  status('共 '+total+' 页 · '+Math.ceil(total/32)+' 卷')
+ }catch(e){status(e.message);console.error(e)}
+ finally{cancel.hidden=true;get('nav').querySelectorAll('button,select,input').forEach(el=>el.disabled=false);links();get('#actions').disabled=false;board.style.pointerEvents=''}
+}
+function here(){
+ const a=atlas.describe(),v=atlas.readView(),i=a.number-1
+ const title=solid?window.__course.state.frame.lesson.title:tri?['唯一解','逐项判断','两解条件'][i]:rows[a.page-1][0]
+ return {course,lessonId:solid?a.page:tri?['unique','judge','double'][i]:rows[a.page-1].lessonId,title,number:a.number,branch:a.branch,step:v.k??a.stage,view:v,version:1,route:course==='cosine'?mode:tri?useB:null}
+}
+function locate(l){
+ if(!l||l.course!==course||l.version!==1)return -1
+ if(solid)return window.__course.LESSONS.findIndex(t=>t.id===l.lessonId)
+ if(tri)return ['unique','judge','double'].indexOf(l.lessonId)
+ const id=rows.findIndex(row=>row.lessonId===l.lessonId)+1
+ return course==='sine'?order.indexOf(id):id>=1&&id<=rows.length?id-1:-1
+}
+function links(){
+ const list=get('select');list.replaceChildren();list.title='选择已关联的位置，或点定位跳转'
+ for(const [i,l] of book.links.entries()){
+  const o=new Option((l.lessonId===source.lessonId?'本页 · ':'')+l.number+' '+(l.title||l.branch)+' · '+Math.round(l.y)+(locate(l)<0?' 来源失效':''),i)
+  list.append(o)
+ }
+ list.selectedIndex=book.links.findIndex(l=>l.lessonId===source.lessonId)
+ if(list.selectedIndex<0&&book.links.length)list.selectedIndex=book.links.length-1
+ if(!book.links.length)list.append(new Option('尚未关联',''))
+ list.disabled=get('#jump').disabled=get('#return').disabled=!book.links.length
+}
+function goSource(){
+ const l=book.links[get('select').selectedIndex],i=locate(l)
+ if(i<0){status('来源已失效');return}
+ close()
+ if(solid){
+  window.__course.go(i)
+  window.__course.restoreParams(l.view.params)
+  atlas.applyView(l.view)
+ }
+ else if(tri){go(i,l.step);if(i===1&&l.step===6)selectTrack(l.route,true);atlas.applyView(l.view)}
+ else{
+  go(i)
+  if(course==='cosine'&&l.route!==mode)switchFigure(l.route)
+  k=Math.min(l.step,steps.length);if(hasLab)atlas.applyView(l.view);render();if(hasLab)draw()
+ }
+}
+function sync(){
+ for(const el of root.querySelectorAll('[data-tool]'))el.setAttribute('aria-pressed',el.dataset.tool===tool&&(tool!=='pen'||+el.dataset.slot===slot))
+ get('#only').setAttribute('aria-pressed',book.only)
+ get('#grid').setAttribute('aria-pressed',book.grid)
+ for(const el of root.querySelectorAll('[data-slot]'))el.style.color=zxTheme.p.pen[el.dataset.slot]
+ refresh()
+}
+async function leave(){
+ if(!loaded)return true
+ if(open()){reset();clearTimeout(saveTimer);save()}
+ const done=await Promise.race([queue.then(()=>!broken),new Promise(r=>setTimeout(()=>r(false),2500))])
+ return done||confirm('笔记尚未保存，离开可能丢失。仍要离开吗？')
+}
+function close(){
+ reset();clearTimeout(saveTimer);save()
+ clearLinks();panel.close();button.setAttribute('aria-pressed','false');button.focus()
+}
+async function enter(action){
+ if(!window.atlas?.describe())return
+ source=here()
+ panel.showModal();button.setAttribute('aria-pressed','true')
+ get('#actions').disabled=true
+ try{
+  await document.fonts.ready
+  await atlas.pause()
+ }catch(e){console.warn(e);status('课堂快照未就绪')}
+ await load()
+ if(!open())return
+ get('#actions').disabled=false
+ links();sync();paint()
+ if(action)output(action==='mixed')
+}
+
+
+const checksum=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data)))).join('-')
+async function backup(book,strokes){
+ const data=JSON.stringify({course,version:1,book,strokes})
+ download(new Blob([JSON.stringify({data,checksum:await checksum(data)})],{type:'application/json'}),'笔记-'+course+'-'+Date.now()+'.json',get('#results'))
+}
+function setup(){
+ if(window.zxBook)return
+ const header=$('header'),before=solid?$('.topactions')?.firstElementChild:tri?$('#triModes'):$('#pens')
+ if(!before||!window.atlas){setTimeout(setup,100);return}
+ button=document.createElement('button');button.id='zxNotes';button.textContent='笔记页';button.setAttribute('aria-label','笔记页');button.setAttribute('aria-pressed','false')
+ before.before(button)
+ const css=document.createElement('style')
+ css.textContent=`
+ body header #zxNotes{width:72px!important;min-width:72px!important;height:44px!important;flex:0 0 72px!important;padding:0!important;font-size:15px!important;white-space:nowrap;outline-offset:2px;color:var(--zx-main,#75f4c8);border:1px solid currentColor;background:var(--zx-card,#101e2e)!important;border-radius:10px}
+ header.zxTight :is(.brand,strong,#part){display:none!important}
+ header.zxTiny #chaptertabs{display:none!important}
+ body header.zxTiny #zxNotes{width:44px!important;min-width:44px!important;flex-basis:44px!important;font-size:0!important}
+ header.zxTiny #zxNotes:before{content:"✎";font-size:22px}
+ header.zxTiny,header.zxTiny>nav,header.zxTiny .topactions{flex-wrap:nowrap!important;overflow-x:auto;min-width:0}
+ body dialog#zxNotebook[open]{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:var(--zx-page,#08101a);color:var(--zx-text,#edf7ff);display:block!important}
+ #zxNotebook:not([open]){display:none!important}`
+ document.head.append(css)
+ const resize=()=>{
+  header.classList.remove('zxTight','zxTiny')
+  const overflow=()=>header.scrollWidth>header.clientWidth+1||header.offsetHeight>79||[...header.querySelectorAll('nav,.topactions,.brand')].some(n=>n.scrollWidth>n.clientWidth+2)
+  if(overflow())header.classList.add('zxTight')
+  if(overflow())header.classList.add('zxTiny')
+ }
+ const observer=new ResizeObserver(resize)
+ observer.observe(header);observer.observe(before);document.fonts.ready.then(resize)
+ document.addEventListener('fullscreenchange',resize)
+ panel=document.createElement('dialog');panel.id='zxNotebook';panel.setAttribute('aria-label','课堂笔记');document.body.append(panel)
+
+ const host=document.createElement('div');host.style.height='100%';panel.append(host);root=host.attachShadow({mode:'open'})
+ root.innerHTML=`<style>
+ *{box-sizing:border-box}
+ section{height:100%;display:flex;flex-direction:column;font:15px/1.35 "Microsoft YaHei",sans-serif}
+ nav,fieldset{display:flex;align-items:center;gap:6px;margin:0;padding:6px 9px;border:none;min-width:0;overflow:auto;background:var(--zx-card,#101e2e)}
+ fieldset{border-bottom:1px solid var(--zx-edge,#2d4152)}
+ button,select,label{background:transparent;border:1px solid var(--zx-edge,#405568);color:inherit;min-height:40px;padding:0 11px;border-radius:9px;white-space:nowrap;font:inherit;cursor:pointer;flex:none;display:inline-flex;align-items:center}
+ select{background:var(--zx-card,#101e2e);max-width:155px;flex:1;min-width:80px}
+ button:hover,button[aria-pressed=true],#back{border-color:var(--zx-main,#75f4c8);background:var(--zx-grid,#183c41)}
+ button:disabled{opacity:.42}
+ #back{width:72px;height:44px;justify-content:center;padding:0;font-weight:bold;color:var(--zx-main,#75f4c8)}
+ [data-slot]{font-size:21px}
+ output{margin-left:auto;color:var(--zx-main,#75f4c8);white-space:nowrap}
+ canvas{width:100%;height:0;min-height:0;flex:1;touch-action:none;cursor:crosshair}
+ #pos{font-size:13px;white-space:nowrap}
+ a{color:var(--zx-main,#75f4c8);padding:5px 12px;display:inline-block}
+ [hidden]{display:none!important}
+ #results{max-height:12vh;overflow:auto}
+ </style>
+ <section><nav><button id="back">回课堂</button><button id="link">关联本页</button><select aria-label="笔记关联位置"></select><button id="jump">定位</button><button id="return">返回来源</button><button id="continue">继续书写</button><button id="backup">下载备份</button><label>导入<input type="file" accept=".json" hidden></label><output role="status"></output><button hidden id="cancel">取消</button></nav>
+ <fieldset id="actions">${['橙','绿','红','墨'].map((n,i)=>'<button data-tool="pen" aria-label="'+n+'笔" data-slot="'+i+'">●</button>').join('')}
+ <button data-tool="marker">荧光</button><button data-tool="erase">橡皮</button><button data-tool="hand">拖动</button><button id="only">仅笔</button><button id="undo">撤销</button><button id="grid">网格</button><button id="pdf">整本 PDF</button><button id="mixed">有迹讲义＋笔记</button><button id="print">打印</button><button id="printAll">混合打印</button><button id="pos" title="恢复原比例"></button></fieldset>
+ <div id="results"></div><canvas tabindex="0" aria-label="纵向笔记书写区"></canvas></section>`
+ board=get('canvas');ctx=board.getContext('2d')
+ new ResizeObserver(()=>{reset();refresh()}).observe(board)
+ button.onclick=()=>enter()
+ get('#back').onclick=close;panel.oncancel=e=>{e.preventDefault();if(get('#cancel').hidden) close();else get('#cancel').click()}
+ get('#link').onclick=()=>{if(!loaded)return;book.links.push({...source,y:book.y});links();get('select').selectedIndex=book.links.length-1;save()}
+ get('select').onchange=e=>{if(book.links.length)move(0,book.links[e.target.selectedIndex].y)}
+ get('#jump').onclick=()=>move(0,book.links[get('select').selectedIndex].y)
+ get('#return').onclick=goSource
+ get('#continue').onclick=()=>move(0,Math.max(0,strokes.reduce((y,s)=>s.tool==='erase'?y:Math.max(y,s.hi),0)-90),1)
+ get('#pos').onclick=()=>move(0,book.y,1)
+ get('#undo').onclick=()=>{if(strokes.length){const s=strokes.pop();rebuild();save(null,s);refresh()}}
+ for(const el of root.querySelectorAll('[data-tool]'))el.onclick=()=>{tool=el.dataset.tool;slot=+(el.dataset.slot||0);sync()}
+ for(const id of ['only','grid'])get('#'+id).onclick=()=>{book[id]=!book[id];sync();save()}
+ get('#pdf').onclick=()=>output(false);get('#mixed').onclick=()=>output(true);get('#print').onclick=()=>output(false,true);get('#printAll').onclick=()=>output(true,true)
+ get('#backup').onclick=()=>backup(book,strokes)
+ get('input').onchange=async e=>{
+  try{
+   const file=JSON.parse(await e.target.files[0].text())
+   if(await checksum(file.data)!==file.checksum)throw Error()
+   const v=JSON.parse(file.data)
+   const validStroke=s=>['pen','marker','erase'].includes(s.tool)&&Number.isInteger(s.slot)&&s.slot>=0&&s.slot<4&&
+    s.width>0&&s.width<=64&&Number.isFinite(s.lo)&&Number.isFinite(s.hi)&&s.lo>=-1e7&&s.hi>=s.lo&&s.hi<1e7&&
+    Array.isArray(s.points)&&s.points.length&&s.points.every(a=>Array.isArray(a)&&Number.isFinite(a[0])&&Number.isFinite(a[1]))
+   if(v.course!==course||v.version!==1||!Array.isArray(v.strokes)||!v.strokes.every(validStroke)||
+      !Array.isArray(v.book?.links)||v.book.links.some(l=>typeof l.lessonId!=='string'||!Number.isFinite(l.y)||!l.view))throw Error()
+   if(!confirm('将备份追加至本课笔记末尾，保留原有内容？'))return
+   const offset=strokes.length?Math.ceil(strokes.reduce((y,s)=>Math.max(y,s.hi),0))+64:0
+   for(const s of v.strokes)strokes.push({...s,id:uid(),seq:(strokes.at(-1)?.seq||0)+1,lo:s.lo+offset,hi:s.hi+offset,points:s.points.map(([x,y,...rest])=>[x,y+offset,...rest])})
+   for(const l of v.book.links)book.links.push({...l,y:l.y+offset})
+   rebuild();links();move(0,offset);save(null,null,true)
+  }catch{status('备份校验失败或课程不符')}finally{get('input').value=''}
+ }
+ input();zxTheme.listen(sync)
+ window.zxBook={get open(){return open()},leave,exports(dlg){
+  for(const [key,title] of [['book','整本笔记'],['mixed','有迹讲义＋笔记']]){
+   const b=document.createElement('button');b.textContent=title;b.onclick=()=>{dlg.close();enter(key)};dlg.append(b)
+  }
+ }}
+}
+for(const ev of ['keydown','keyup'])addEventListener(ev,e=>{
+ if(!open())return
+ if(e.code==='Space'&&e.composedPath()[0]===board){space=ev==='keydown';e.preventDefault()}
+ if(ev==='keydown'&&e.ctrlKey&&e.key==='z')get('#undo').click()
+ e.stopImmediatePropagation()
+},true)
+for(const ev of ['blur','pagehide'])addEventListener(ev,()=>{if(open()){reset();save()}})
+addEventListener('load',setup)
+}
+)("tri")
