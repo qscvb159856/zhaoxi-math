@@ -100,7 +100,7 @@
  }
  // Convert dynamic styles to CSS variables once, including generated SVG diagrams.
  function inline(el){
-  if(!el.style||el===root)return
+  if(!el.style||el===root||el.closest?.('.zxGeoSheet'))return
   for(const k of ['color','background-color','border-color','fill','stroke']){
    const v=el.style.getPropertyValue(k)
    if(/^rgb/.test(v)){
