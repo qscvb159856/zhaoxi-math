@@ -500,7 +500,7 @@ async function remove(c){
  catch(e){say(e.message,'重试',()=>remove(c))}
  finally{busy=false;render()}
 }
-async function download(list){
+async function download(list,repair=false){
  if(busy||!list.length)return
  busy=true;render()
  let i=0
@@ -511,7 +511,7 @@ async function download(list){
   for(const c of list){
    const label='正在校验 '+(i+1)+' / '+list.length+' · '+c.title
    say(label)
-   state=await rpc('save',c.id,({progress,total})=>{
+   state=await rpc(repair?'repair':'save',c.id,({progress,total})=>{
     const el=$('card-'+c.id),bar=el?.querySelector('progress')
     say(label+' · '+size(progress)+' / '+size(total))
     if(bar){
@@ -525,6 +525,11 @@ async function download(list){
   say('已校验 '+i+' 套课件，可断网上课。')
   navigator.storage?.persist?.().catch(()=>{})
  }catch(e){
+  if(e.message==='本堂可保留草稿更新'&&list[i]){
+   const c=list[i]
+   say(c.title+' · 本堂有草稿。更新后可继续原堂，原课包保留。','保留草稿更新',()=>download([c],true))
+   return
+  }
   say((list[i]?.title||'')+' · '+e.message+'，请检查网络和设备空间。','重试',()=>download(list.slice(i)))
  }finally{busy=false;render()}
 }
