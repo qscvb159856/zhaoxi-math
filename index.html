@@ -445,7 +445,7 @@ function rpc(op,id,progress){
    if(data.error)reject(Error(data.error))
    else resolve(data.result)
   }
-  navigator.serviceWorker.controller.postMessage({op,id},[ch.port2])
+  navigator.serviceWorker.controller.postMessage({op,id,expected:state?.valid?.[id],target:courses.find(c=>c.id===id)?.version},[ch.port2])
  })
 }
 function selection(){
@@ -471,11 +471,13 @@ function card(c){
  const badge=node('span',updated?'state-ok':'state-dl',updated?'✓ 已离线就绪':ready?'有新版':broken?'需修复':'↓ 待下载')
  top.append(meta,badge)
  const bar=node('progress','');bar.hidden=true
- el.append(top,node('h2','card-title',c.title),node('p','card-desc',c.desc),bar,foot)
+ const version=node('small','zxVersion','本机 '+(ready||'未就绪')+' · 目录 '+c.version)
+ version.style.cssText='overflow-wrap:anywhere;line-height:1.55'
+ el.append(top,node('h2','card-title',c.title),node('p','card-desc',c.desc),version,bar,foot)
  foot.append(node('span','size-txt',size(bytes([c]))))
  if(ready||broken)foot.append(button('移除','remove',()=>remove(c)))
  if(!updated)foot.append(button(ready?'更新':broken?'修复':'下载离线版','btn-dl',()=>download([c])))
- if(ready)foot.append(button('立即上课 →','btn-open',()=>openLesson(c)))
+ if(ready)foot.append(button(updated?'立即上课 →':'使用已装版本上课 →','btn-open',()=>openLesson(c)))
  for(const b of foot.querySelectorAll('button'))b.disabled=busy
  return el
 }
@@ -527,7 +529,8 @@ async function download(list,repair=false){
  }catch(e){
   if(e.message==='本堂可保留草稿更新'&&list[i]){
    const c=list[i]
-   say(c.title+' · 本堂有草稿。更新后可继续原堂，原课包保留。','保留草稿更新',()=>download([c],true))
+   say(c.title+' · 本堂有草稿。更新后继续原堂，原课包保留。','保留草稿更新',()=>download([c],true))
+   $('message').scrollIntoView({block:'center'})
    return
   }
   say((list[i]?.title||'')+' · '+e.message+'，请检查网络和设备空间。','重试',()=>download(list.slice(i)))
@@ -569,6 +572,36 @@ async function openLesson(c){
  const pilot=new URLSearchParams(location.search).get('zxPilot')
  frame.src='./lesson/'+c.id+'/'+state.valid[c.id]+'/index.html'+(['A','shadow'].includes(pilot)?'?zxPilot='+pilot:'')
  $('viewer').append(frame)
+ const audit=button('诊断','pill',()=>{
+  const w=frame.contentWindow
+  const info={目录服务:state.build,目录课包:c.version,已装:state.valid[c.id],实际页面:w.location.pathname.split('/').at(-2)}
+  if(w.zxAudit)Object.assign(info,w.zxAudit())
+  else if(w.atlas&&w.zxProjection){
+   const o=w.document.getElementById('overlay').getBoundingClientRect(),r=w.zxProjection.record()
+   info.旧包=true
+   if(info.实际页面!==c.version)info.更新='回首页 → 本课更新 → 有草稿时点保留草稿更新'
+   info.几何禁用=w.document.getElementById('zxDGeometry')?.disabled
+   info.只读=w.atlas.frozen();info.页面与书写层=[r.w,r.h,o.width,o.height]
+   if(info.只读)info.提示='旧包只读，请保留原稿'
+   else if(w.zxProjection.surface?.()===false)info.提示='书写层与页面尺寸不同'
+   else if(!w.zxProjection.surface&&(r.w!==o.width||r.h!==o.height))info.提示='旧包分栏几何要求精确整数尺寸'
+  }
+  alert('仅本机显示，未上传\n'+JSON.stringify(info,null,1))
+ })
+ const opened=frame
+ opened.dataset.catalog=c.version
+ opened.dataset.shell=state.build
+ opened.addEventListener('load',()=>{
+  const w=opened.contentWindow
+  let attempts=0
+  function attach(){
+   if(opened!==frame||!opened.contentDocument||w.zxAudit)return
+   const extra=opened.contentDocument.querySelector('.zxExtra')
+   if(extra)extra.append(audit)
+   else if(++attempts<40)setTimeout(attach,100)
+  }
+  setTimeout(attach,120)
+ })
  loadTimer=setTimeout(failLesson,16000)
 }
 addEventListener('message',e=>{

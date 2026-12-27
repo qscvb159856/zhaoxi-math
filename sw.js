@@ -1,4 +1,4 @@
-const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"d5ce1fc098bde7a89ae91d9f65b8b2e8b4592f91cecaac85096949435210b406","catalog.json":"88a123e8f0fa5e9e93d2f0cc99ccbeaccbe4d9aa61c90e0de8d1fde65b6a9652"}, BUILD="42476b837fcfce28"
+const SHELL={"apple-touch-icon.png":"2e308672580e0136b326127847b8f15dffdd3b96019d276aae273cc7a1e77067","icon-192.png":"ce4e68f5515a8f76d77a4f4eecc746bd7ea1feb046b8c980d2ad23b99fbd7965","icon-512.png":"b9086966e2ae8e639cf7db05bc4828e257685514b268ca4443faef41f6e5021d","manifest.webmanifest":"c7381e05d162e63a42d2b97148d5c89210b0193310391d323476ee8352397dc4","index.html":"48027a3928f841c70f62460a72db27519b8c45baecdfde11ff68e2a6bcf1b06c","catalog.json":"6c3683be393eb0de2570359acda50c6f0291f79a68e768534180fbf2649ced89"}, BUILD="6d49fb578bf9a965"
 const root=self.registration.scope, url=p=>new URL(p,root).href
 const ns='zx:'+root, shellName=ns+'shell:'+BUILD, dataName=ns+'data'
 const openData=()=>caches.open(dataName)
@@ -70,37 +70,46 @@ async function snapshot(cache,installed){
 // Only an explicit, compatible repair may carry an active lesson forward.
 const recoverable={
  "poly": {
+  "c70ad8b63323ec0c": "995ca9e4c80bbeed684ac10ddef4c6252857bf9562e479ccd314b1ecda502b47",
   "e8bcc75a4c306370": "330007334e9b9c59d70bec75c13c7dcb49f4f21870293eaa9ceb5a1033e951bd",
   "a4b5455cc67db549": "22740c8f6f4b4925f928a9490e98a89323aafb669c9b9daa47e7f81694633a3c"
  },
  "rev": {
+  "d8a851370959b73c": "6d1a6cd79c1ef1d6055ce1460b480f0aa8f79619486cf4873db8387d8b31b59b",
   "404635e325779293": "6ea7923d6a523ec142e6332d17c25a7aef54da2e3250abc9615859d9e025a02a",
   "ba473c34b136e77b": "8d5efa956bdd5f0ea2fd1c172124b1369a8603c616b16630f0fc2435ee4256f5"
  },
  "sine": {
+  "77086f8cfcd8b061": "785da923dc2a6210dab8bafb3432f43b89aa410b99259bf2622537a8f03e0d82",
   "386a0d28f5e33655": "27bb44b9f46d9dcd5e651fd234fe19e0c4a94b688b493b06d0904f36c85d8f82",
   "e612758317d6a6b1": "34eee83627eb79dffcf8d1c895104b3e82a10d18d45aee711e391b63eb2c54bc"
  },
  "tri": {
+  "c4db3e0528bfff1d": "938cc9326b33ac35112cea2a4270873085458460cec8259b3c4759ca9602f894",
   "5c5681185b174d8e": "b593799e7d9808cc727a6a5b1184ac78cf051d78bc59c1c35126dbf8d0b6cb2a",
   "11ba96b76bd5fcd7": "625a2418e1815c2ad1548dd704ca37d3f0c03dc446bd38b20bd5b75b1ef64ec2"
  },
  "cosine": {
+  "787074e36a37436c": "51dad54fc1621d8dd3d2204a70905b9482f90124f39dcfcdcdeeb97305674d05",
   "a7fcf9eae23fc7fa": "38af1328c4aed4dc727dc5fdbc2cf6fc57e9a73b4d2a4b08bbd3092268e0043f",
   "9a81aa0dbc859b2f": "91bdf462e5256602efb3f28a9630864a226f4736819d632256573359071daf75"
  }
 }
-async function transact({op,id},port,exclusive=false){
+async function transact({op,id,expected:from,target},port,exclusive=false){
  if(op==='repair'&&!exclusive){
   if(!navigator.locks)throw Error('此浏览器无法安全更新，请保留原课包')
   const name='zx-classroom/zx:'+new URL(root).pathname+':'+id+':'
   return navigator.locks.request(name,{ifAvailable:true},lock=>{
    if(!lock)throw Error('请先返回课堂首页并关闭其他上课窗口')
-   return transact({op,id},port,true)
+   return transact({op,id,expected:from,target},port,true)
   })
  }
  const cache=await openData(),installed=await state(cache)
  if(op==='status')return snapshot(cache,installed)
+ if((op==='repair'||op==='save')&&target){
+  if((await catalog()).courses.find(c=>c.id===id)?.version!==target||from&&installed[id]?.version!==from)
+   throw Error('目录或本机课包已变更，请回首页刷新核对')
+ }
  if(installed[id]){
   const active=await new Promise((resolve,reject)=>{
    const request=indexedDB.open('zx:'+new URL(root).pathname+':'+id+':draftB')
