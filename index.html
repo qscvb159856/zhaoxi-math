@@ -100,7 +100,7 @@
  }
  // Convert dynamic styles to CSS variables once, including generated SVG diagrams.
  function inline(el){
-  if(!el.style||el===root||el.closest?.('.zxGeoSheet'))return
+  if(!el.style||el===root||el.closest?.('.zxGeoSheet,.zxRisk'))return
   for(const k of ['color','background-color','border-color','fill','stroke']){
    const v=el.style.getPropertyValue(k)
    if(/^rgb/.test(v)){
@@ -334,6 +334,8 @@ iframe{width:100%;border:0;flex:1;min-height:0}
 #viewer.docked #back{width:44px;height:44px;padding:0;pointer-events:auto;font-size:0}
 #viewer.docked #back::after{content:"首页";font-size:14px}
 #viewer #warning:not(:empty){background:var(--zx-card,#34240b);padding:8px;border-radius:8px}
+
+#storageReview{padding:12px 16px;border:1px solid currentColor;border-radius:14px;margin:14px 0;line-height:1.5}#storageReview summary{cursor:pointer;font-weight:bold}#storageReview .usage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}#storageReview [hidden]{display:none}
 </style><style>select.zxTheme{font:inherit;font-size:14px;border-radius:10px;min-height:36px;padding:5px 9px;background:var(--zx-card,#132131);color:var(--zx-text,#edf4f2);border:1px solid var(--zx-edge,#466782);cursor:pointer}
 html:not([data-theme=dark])[data-theme]{color-scheme:light;background:var(--zx-page)}
 html:is([data-theme=paper],[data-theme=sky]) body{background-color:var(--zx-page);color:var(--zx-text)}
@@ -396,6 +398,7 @@ html:not([data-theme=dark]) #stagewrap .vlabel[data-tip=Q]{color:var(--zx-red)!i
 <div class="filter-row" id="tools" hidden>
 <input id="search" type="search" placeholder="搜索课件" aria-label="搜索课件" hidden>
 <button id="selected" class="pill primary" hidden></button></div>
+<details id="storageReview"><summary>存储管理</summary><div class="usage"><p id="estimated">浏览器估算待读取</p><p id="actual">旧资源可释放量待核算</p></div><button class="pill" id="inspect">预览可清理资源</button> <button class="pill" hidden id="sweep">清理零引用资源</button><p id="sweepStatus" role="status"></p></details>
 <div id="message" role="status">正在准备课程目录…</div>
 <div id="cards" class="cards"></div>
 <footer class="footer-note"><span>在 iPad 上用 Safari 打开，轻点「分享」→「添加到主屏幕」，再从主屏幕进入并下载课件。</span><b>只争朝夕，不负韶华</b></footer>
@@ -552,7 +555,7 @@ async function closeLesson(){
  clearTimeout(loadTimer)
  let failed=child?.zxFlush?.()===false
  try{await child?.zxDraft?.settled()}catch{failed=true}
- if(failed){
+ if(failed||child?.zxDraft?.risk){
   $('warning').textContent='笔迹未保存，请先导出后再退出'
   if(!confirm('笔迹未保存，仍要退出本课吗？'))return false
  }
@@ -564,7 +567,7 @@ async function openLesson(c){
  if(frame&&await closeLesson()===false)return
  current=c
  $('home').hidden=true;$('viewer').hidden=false
- $('warning').textContent=''
+ $('warning').hidden=false;$('warning').textContent=''
  $('lessonTitle').textContent=c.title
  $('loading').textContent='正在打开课件…'
  frame=node('iframe','')
@@ -606,11 +609,19 @@ async function openLesson(c){
 }
 addEventListener('message',e=>{
  if(!frame||e.source!==frame.contentWindow||e.origin!==location.origin||e.data?.id!==current.id)return
+ const d=frame.contentWindow.zxDraft
+ if(d?.documentId&&(d.documentId!==e.data.documentId||d.lesson!==e.data.lesson))return
+ if(e.data.type==='ready'||e.data.type==='storage'){
+  const warning=$('warning')
+  warning.textContent=d?.problem||d?.risk?d.message:''
+  warning.hidden=!!d?.documentId
+  $('back').title=warning.textContent||'返回首页'
+ }
  if(e.data.type==='ready'){
   clearTimeout(loadTimer);$('loading').textContent='';frame.focus()
   if(e.data.dock)$('viewer').classList.add('docked')
  }else if(e.data.type==='error')failLesson()
- else if(e.data.type==='storage')$('warning').textContent='笔迹存储不可用，请导出讲义'
+ else if(e.data.type==='storage'&&!d?.documentId)$('warning').textContent='笔迹存储不可用，请导出讲义'
 })
 $('back').onclick=closeLesson
 $('selected').onclick=()=>download(courses.filter(c=>chosen.has(c.id)))
@@ -630,7 +641,8 @@ async function ping(){
 addEventListener('online',ping);addEventListener('offline',()=>network(false))
 function pending(){
  say('发现新版，刷新后可逐课更新。','刷新目录',()=>{
-  navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true})
+  if(frame)return
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!frame)location.reload()},{once:true})
   if(reg.waiting)reg.waiting.postMessage({op:'activate'})
   else location.reload()
  })
@@ -682,5 +694,30 @@ async function start(){
 }
 Promise.race([start(),new Promise((_,reject)=>setTimeout(()=>reject(Error('初始化超时，请检查网络')),20000))])
  .catch(e=>say('加载失败 · '+e.message,'重新加载',()=>location.reload()))
+
+let review
+$('storageReview').ontoggle=async()=>{
+ if(!$('storageReview').open)return
+ try{
+  const {usage,quota}=await navigator.storage.estimate()
+  $('estimated').textContent='浏览器估算 · 本站已用 '+size(usage)+' / 配额 '+size(quota)
+ }catch{$('estimated').textContent='浏览器未提供估算'}
+}
+async function manage(clean){
+ if(!state||busy||current)return
+ if(clean&&(!review||!confirm('只清理预览中的 '+review.count+' 个零引用文件？')||!confirm('再次确认清理 '+review.bytes+' 字节？离线课、回退包及笔迹全部保留。')))return
+ busy=true;render();$('sweep').hidden=true
+ $('sweepStatus').textContent='正在逐项核验…'
+ try{
+  if([...Object.keys(sessionStorage),...Object.keys(localStorage)].some(k=>k.startsWith('zx:')&&k.endsWith(':unconfirmed')))throw Error('有未确认写入，请先重开核对')
+  review=await rpc(clean?'sweep':'inspect',clean?review.token:undefined)
+  $('actual').textContent='实算可释放 · '+review.count+' 个旧文件 / '+review.bytes+' 字节'
+  $('sweepStatus').textContent=(clean?'已清理 '+review.removed+' 字节，完整性复核通过。':'')+'已排除当前目录、已装、共享及回退资源。'+review.sample.join(' · ')
+  $('sweep').hidden=!review.count
+ }catch(e){review=null;$('actual').textContent='实算不可用';$('sweepStatus').textContent=e.message+' · 请重新预览'}
+ finally{busy=false;render()}
+}
+$('inspect').onclick=()=>manage(false)
+$('sweep').onclick=()=>manage(true)
 </script>
 </body></html>
